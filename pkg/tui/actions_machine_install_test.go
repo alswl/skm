@@ -279,7 +279,12 @@ func TestMachineInstallDirectoryScope(t *testing.T) {
 			require.Equal(t, id, plan.Items[0].Directory)
 			require.Len(t, plan.Declarations, 1)
 			require.Equal(t, common.InstallationScope{Kind: "directory", Name: id}, plan.Declarations[0].Install.Scope)
-			require.Contains(t, m.confirm.Prompt, "1 locations across 1 directories")
+			require.Contains(t, m.View(), "1 locations across 1 directories")
+			require.Contains(t, m.View(), "New installation declarations: 1")
+			m.handleConfirmKey(runeKey('d'))
+			require.Contains(t, m.View(), "Installation declarations")
+			require.Contains(t, m.View(), "new  codex  directory:"+id+"  skills/local/skill-a")
+			require.Contains(t, m.View(), "/.agents/skills/skill-a")
 			assertDisk(false)
 
 			m.handleConfirmKey(tea.KeyMsg{Type: tea.KeyEsc})
@@ -304,6 +309,14 @@ func TestMachineInstallDirectoryScope(t *testing.T) {
 			require.True(t, m.machine.open)
 			require.Equal(t, id, m.machineScope())
 			assertDisk(true)
+
+			start()
+			preview()
+			require.Contains(t, m.View(), "New installation declarations: 0")
+			m.handleConfirmKey(runeKey('d'))
+			require.Contains(t, m.View(), "existing  codex  directory:"+id+"  skills/local/skill-a")
+			m.handleConfirmKey(tea.KeyMsg{Type: tea.KeyEsc})
+			assertDisk(true)
 		})
 	}
 }
@@ -311,7 +324,7 @@ func TestMachineInstallDirectoryScope(t *testing.T) {
 func TestMachineInstallDirectoryTagScope(t *testing.T) {
 	for _, origin := range []string{"unfiltered", "filtered"} {
 		t.Run(origin, func(t *testing.T) {
-			m, _ := directoryInstallFixture(t)
+			m, projects := directoryInstallFixture(t)
 			enter := tea.KeyMsg{Type: tea.KeyEnter}
 			space := tea.KeyMsg{Type: tea.KeySpace}
 			if origin == "filtered" {
@@ -349,6 +362,16 @@ func TestMachineInstallDirectoryTagScope(t *testing.T) {
 			require.Equal(t, "b", msg.plan.Items[1].Directory)
 			require.Len(t, msg.plan.Declarations, 1)
 			require.Equal(t, common.InstallationScope{Kind: "tag", Name: "shared"}, msg.plan.Declarations[0].Install.Scope)
+			m.acceptMachineInstallPlan(msg)
+			require.Contains(t, m.View(), "2 locations across 2 directories (tags shared)")
+			require.Contains(t, m.View(), "New installation declarations: 1")
+			m.handleConfirmKey(tea.KeyMsg{Type: tea.KeyEsc})
+			declarations, err := m.svc.ListMachineDeclarations()
+			require.NoError(t, err)
+			require.Empty(t, declarations)
+			for _, path := range projects {
+				require.NoDirExists(t, filepath.Join(path, ".agents"))
+			}
 		})
 	}
 }
@@ -373,4 +396,54 @@ func directoryInstallFixture(t *testing.T) (model, map[string]string) {
 	scan := m.acceptMachineDirectories(m.machinePending().(machineDirectoriesMsg))
 	m.acceptMachineScan(scan().(machineScanMsg))
 	return m, projects
+}
+
+func TestMachineInstallAcceptsCompletionAfterImmediateNavigation(t *testing.T) {
+	m, projects := directoryInstallFixture(t)
+	scan := m.handleMachineKey(runeKey('j'))
+	m.acceptMachineScan(scan().(machineScanMsg))
+	m.requestMachineInstallPlan(services.MachineBatchRequest{
+		Skills: []string{"skill-a"}, Targets: []string{"codex"}, Directories: []string{"a"}, AllowUnignored: true,
+	})
+	m.acceptMachineInstallPlan(m.machinePending().(machineInstallPlanMsg))
+	_, apply := m.Update(runeKey('y'))
+	require.NotNil(t, apply)
+	require.Contains(t, m.View(), "Applying installation")
+	m.Update(tea.WindowSizeMsg{Width: 110, Height: 32})
+	require.Equal(t, 110, m.width)
+	for _, key := range []rune{'j', 'k', 'j', 'i'} {
+		m.Update(runeKey(key))
+	}
+	done := apply().(machineInstallDoneMsg)
+	require.NoError(t, done.err)
+	require.FileExists(t, filepath.Join(projects["a"], ".agents", "skills", "skill-a", "SKILL.md"))
+	_, refresh := m.update(done)
+	require.NotNil(t, refresh, "the accepted Apply completion must refresh the source row")
+	m.Update(refresh())
+	require.Equal(t, "a", m.machineScope())
+	require.Contains(t, m.View(), "a  codex  skills/local/skill-a  installed")
+	_, scan = m.Update(runeKey('j'))
+	require.NotNil(t, scan)
+	require.Equal(t, "b", m.machineScope())
+	_, scan = m.Update(runeKey('j'))
+	require.NotNil(t, scan, "normal in-flight scans still allow navigation")
+	require.Equal(t, "c", m.machineScope())
+}
+
+func TestMachineInstallIgnoresReentryDuringPreview(t *testing.T) {
+	m, _ := directoryInstallFixture(t)
+	scan := m.handleMachineKey(runeKey('j'))
+	m.acceptMachineScan(scan().(machineScanMsg))
+	m.requestMachineInstallPlan(services.MachineBatchRequest{
+		Skills: []string{"skill-a"}, Targets: []string{"codex"}, Directories: []string{"a"},
+	})
+	preview := m.machinePending
+	m.machinePending = nil
+	m.Update(runeKey('i'))
+	require.Nil(t, m.picker, "the in-flight preview must own the install flow")
+	m.Update(preview())
+	require.Contains(t, m.View(), "directories a")
+	m.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	require.Nil(t, m.confirm)
+	require.Equal(t, "a", m.machineScope())
 }

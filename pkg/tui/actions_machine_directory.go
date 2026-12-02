@@ -41,6 +41,8 @@ type machineDirectoryState struct {
 	requestedScope      string
 	requestedSkill      string
 	installFromSkill    bool
+	installPreviewSeq   uint64
+	installApplying     bool
 	result              string
 	retryPreview        func()
 	retryPreviewPending bool
@@ -184,6 +186,9 @@ func (m *model) acceptMachineScan(msg machineScanMsg) {
 }
 
 func (m *model) handleMachineKey(msg tea.KeyMsg) tea.Cmd {
+	if m.machine.installApplying {
+		return nil
+	}
 	if m.machine.pathEditing != "" {
 		return m.handleMachinePathInput(msg)
 	}
@@ -316,7 +321,8 @@ func (m *model) handleMachineKey(msg tea.KeyMsg) tea.Cmd {
 			m.machine.filterEditing, m.machine.filterInput = true, m.machine.filter
 		}
 	case msg.String() == "i":
-		if !m.machine.loadingList {
+		previewingInstall := m.machine.scanning && m.machine.installPreviewSeq == m.machine.sequence
+		if !m.machine.loadingList && !previewingInstall {
 			m.openMachineInstallSkills()
 		}
 	case msg.String() == "u":
@@ -408,7 +414,9 @@ func (m model) machineView() string {
 			scope = "user"
 		}
 		fmt.Fprintf(&body, "Scan results · %s\n", scope)
-		if m.machine.scanning {
+		if m.machine.installApplying {
+			body.WriteString("Applying installation…\n")
+		} else if m.machine.scanning {
 			body.WriteString("Scanning…\n")
 		} else if m.machine.err != nil {
 			if m.machine.cursor > 0 && m.machine.directories[m.machine.cursor-1].Path == "" {

@@ -190,11 +190,16 @@ func (m *model) openMachineInstallTargets(request services.MachineBatchRequest) 
 }
 
 func (m *model) requestMachineInstallPlan(request services.MachineBatchRequest) {
+	if !m.machine.open {
+		return
+	}
 	svc := m.svc
 	m.queueMachinePreview(func(seq uint64) tea.Msg {
 		plan, err := svc.PlanMachineBatch(request)
 		return machineInstallPlanMsg{sequence: seq, plan: plan, err: err}
 	})
+	m.machine.installPreviewSeq = m.machine.sequence
+	m.machine.retryPreview = func() { m.requestMachineInstallPlan(request) }
 }
 
 func (m *model) acceptMachineInstallPlan(msg machineInstallPlanMsg) {
@@ -235,9 +240,19 @@ func (m *model) acceptMachineInstallPlan(msg machineInstallPlanMsg) {
 	}
 	prompt := fmt.Sprintf("Apply %d locations across %d directories (%s)?\nInstall %d · already installed %d · blocked %d", len(plan.Items), len(plan.Directories), scope, installable, counts["installed"], len(plan.Items)-installable-counts["installed"])
 	declared := 0
+	showDeclarations := len(plan.Request.Directories) != 0 && len(plan.Declarations) != 0
+	if showDeclarations {
+		detail.WriteString("\nInstallation declarations\n")
+	}
 	for _, d := range plan.Declarations {
+		status := "existing"
 		if !d.Exists {
 			declared++
+			status = "new"
+		}
+		if showDeclarations {
+			install := d.Install
+			fmt.Fprintf(&detail, "%s  %s  %s:%s  %s\n", status, install.Target, install.Scope.Kind, install.Scope.Name, install.Skill)
 		}
 	}
 	if plan.Request.LocalOnly {
@@ -252,6 +267,7 @@ func (m *model) acceptMachineInstallPlan(msg machineInstallPlanMsg) {
 			}
 			m.machine.sequence++
 			m.machine.scanning = true
+			m.machine.installApplying = true
 			seq, svc, ctx := m.machine.sequence, m.svc, m.ctx
 			m.machinePending = func() tea.Msg {
 				result, err := svc.ApplyMachineBatch(ctx, plan)
@@ -317,6 +333,7 @@ func (m *model) acceptMachineInstallDone(msg machineInstallDoneMsg) tea.Cmd {
 	if !m.machine.open || msg.sequence != m.machine.sequence {
 		return nil
 	}
+	m.machine.installApplying = false
 	m.machine.scanning = false
 	if msg.err != nil {
 		m.machine.err = msg.err
