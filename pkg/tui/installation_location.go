@@ -265,7 +265,7 @@ func (m *model) acceptLocationApplied(msg locationAppliedMsg) tea.Cmd {
 	} else {
 		m.openLocation(location)
 	}
-	return tea.Batch(refresh, scanCmd(m.svc, scanAfterJob, 0))
+	return tea.Batch(refresh, m.scanCmd(scanAfterJob))
 }
 
 func (m *model) locationBusy(message string, cancel func()) {

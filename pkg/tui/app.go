@@ -126,9 +126,11 @@ type model struct {
 	// pendingSelect is the repository-relative identity of an entry changed by
 	// a successful import or single update. Imports reveal their new entry by
 	// clearing only filters that hide it; other actions retain their filters.
-	pendingSelect string
-	pendingReveal bool
-	pendingJobID  int64
+	pendingSelect      string
+	pendingReveal      bool
+	pendingScanRequest uint64
+	catalogScanRequest uint64
+	catalogScanApplied uint64
 
 	// providerIcons maps a provider id (entry.ProviderID) to its declared
 	// one-glyph icon, computed once at startup (the registry never changes
@@ -249,7 +251,7 @@ const (
 // derived from it.
 type scanDoneMsg struct {
 	reason           scanReason
-	jobID            int64
+	request          uint64
 	entries          []*common.Entry
 	cols             installStates
 	directoryTags    map[string][]string
@@ -262,11 +264,13 @@ type scanDoneMsg struct {
 // navigation while a rescan runs (after a job, or on R). It derives the
 // install states here too, for the same reason and because they are the far
 // more expensive half.
-func scanCmd(svc *services.Services, reason scanReason, jobID int64) tea.Cmd {
+func (m *model) scanCmd(reason scanReason) tea.Cmd {
+	m.catalogScanRequest++
+	request, svc := m.catalogScanRequest, m.svc
 	return func() tea.Msg {
 		entries := svc.Scan()
 		tags, err := svc.CatalogDirectoryTags()
-		return scanDoneMsg{reason: reason, jobID: jobID, entries: entries, cols: scanInstallStates(svc, entries), directoryTags: tags, directoryTagsErr: err}
+		return scanDoneMsg{reason: reason, request: request, entries: entries, cols: scanInstallStates(svc, entries), directoryTags: tags, directoryTagsErr: err}
 	}
 }
 
@@ -277,7 +281,7 @@ func scanCmd(svc *services.Services, reason scanReason, jobID int64) tea.Cmd {
 // and cheap enough for the event loop.
 func (m *model) Init() tea.Cmd {
 	if m.loading {
-		return tea.Batch(m.spinnerCmd(), scanCmd(m.svc, scanInitial, 0), waitForResult(m.queue), statusTickCmd())
+		return tea.Batch(m.spinnerCmd(), m.scanCmd(scanInitial), waitForResult(m.queue), statusTickCmd())
 	}
 	return waitForResult(m.queue)
 }
@@ -396,8 +400,12 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if msg.reason == scanInitial {
 			m.loading = false
 		}
+		if msg.request < m.catalogScanApplied {
+			return m, nil
+		}
+		m.catalogScanApplied = msg.request
 		m.directoryTags, m.directoryTagsErr = msg.directoryTags, msg.directoryTagsErr
-		m.applyEntriesForJob(msg.entries, msg.cols, msg.jobID)
+		m.applyEntriesForScan(msg.entries, msg.cols, msg.request)
 		if m.showDetail && m.cursor < len(m.filtered) {
 			m.refreshDetail() // the entry may have moved/installed; show the new state
 		}

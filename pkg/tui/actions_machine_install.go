@@ -331,7 +331,7 @@ func (m *model) acceptMachineInstallDone(msg machineInstallDoneMsg) tea.Cmd {
 		if m.showDetail {
 			m.startMachineSkillScan()
 		}
-		return scanCmd(m.svc, scanAfterJob, 0)
+		return m.scanCmd(scanAfterJob)
 	}
 	m.machine.result = strings.TrimSpace(result.String())
 	retry := m.machine.retryPreview
@@ -340,7 +340,7 @@ func (m *model) acceptMachineInstallDone(msg machineInstallDoneMsg) tea.Cmd {
 		m.machine.retryPreview = retry
 		m.machine.result += "\nPress v to preview the remaining work again"
 	}
-	m.machinePending = scanCmd(m.svc, scanAfterJob, 0)
+	m.machinePending = m.scanCmd(scanAfterJob)
 	return cmd
 }
 

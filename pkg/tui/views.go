@@ -68,7 +68,7 @@ func (m *model) handleDetailKey(msg tea.KeyMsg) tea.Cmd {
 		m.openActionsMenu()
 	case key.Matches(msg, k.Refresh):
 		m.startMachineSkillScan()
-		return scanCmd(m.svc, scanManual, 0)
+		return m.scanCmd(scanManual)
 	}
 	return nil
 }
@@ -160,7 +160,7 @@ func (m *model) handleListKey(msg tea.KeyMsg) tea.Cmd {
 	case key.Matches(msg, k.ActionsMenu):
 		m.openActionsMenu()
 	case key.Matches(msg, k.Refresh):
-		return scanCmd(m.svc, scanManual, 0)
+		return m.scanCmd(scanManual)
 	}
 	return nil
 }

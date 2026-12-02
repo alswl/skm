@@ -245,5 +245,5 @@ func (m *model) acceptTagMutationDone(msg tagMutationDoneMsg) tea.Cmd {
 		m.setStatus("Tag updated; links retained")
 	}
 	m.openTagManagement(msg.catalog.initial, msg.catalog.restrict, msg.catalog.returnTo)
-	return scanCmd(m.svc, scanAfterJob, 0)
+	return m.scanCmd(scanAfterJob)
 }

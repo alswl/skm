@@ -25,6 +25,7 @@ import (
 	"github.com/alswl/skm/skm/pkg/services"
 	"github.com/alswl/skm/skm/pkg/tui/components"
 	pages "github.com/alswl/skm/skm/pkg/tui/widgets"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
@@ -690,11 +691,62 @@ func TestImportSelectsNewEntryAfterRescanAndMakesItVisible(t *testing.T) {
 	require.Empty(t, m.pendingSelect, "selection requests are consumed by exactly one scan")
 }
 
+func TestCatalogRefreshOrderingAfterImport(t *testing.T) {
+	for _, newerRefreshFirst := range []bool{false, true} {
+		t.Run(fmt.Sprintf("newer_refresh_first=%t", newerRefreshFirst), func(t *testing.T) {
+			m := newTestModel(t)
+			old := m.handleKey(runeKey('R'))().(scanDoneMsg)
+			require.Len(t, old.entries, 2)
+
+			src := t.TempDir()
+			writeFileT(t, src, "SKILL.md", "---\nname: zzz-triage\ndescription: triage details\n---\nbody\n")
+			m.runImport(src, "", "auto")
+			var postJob tea.Cmd
+			select {
+			case result := <-m.queue.Results():
+				require.NoError(t, result.Err)
+				postJob = m.handleJobDone(result)
+			case <-time.After(3 * time.Second):
+				t.Fatal("import did not complete")
+			}
+			postImport := postJob().(scanDoneMsg)
+			current := postImport
+			wantStatus := m.status
+			require.Contains(t, wantStatus, "imported zzz-triage")
+			if newerRefreshFirst {
+				current = m.handleKey(runeKey('R'))().(scanDoneMsg)
+				wantStatus = "refreshed: 3 entries"
+			}
+			_, _ = m.Update(current)
+			require.Equal(t, "zzz-triage", m.filtered[m.cursor].Name)
+			if newerRefreshFirst {
+				_, _ = m.Update(postImport)
+				require.Empty(t, m.pendingSelect)
+			}
+			require.Equal(t, "zzz-triage", m.filtered[m.cursor].Name)
+
+			_, _ = m.Update(old)
+			assert.Len(t, m.entries, 3)
+			assert.Equal(t, current.cols, m.installs)
+			assert.Equal(t, wantStatus, m.status)
+			assert.Equal(t, "zzz-triage", m.filtered[m.cursor].Name)
+			_ = m.handleKey(tea.KeyMsg{Type: tea.KeyEnter})
+			assert.Contains(t, m.detail, "triage details")
+
+			_ = m.handleKey(tea.KeyMsg{Type: tea.KeyEsc})
+			writeFileT(t, m.svc.Cfg.Root, "skills/local/skill-c/SKILL.md", "---\nname: skill-c\ndescription: later addition\n---\nbody\n")
+			_, _ = m.Update(m.handleKey(runeKey('R'))())
+			assert.Len(t, m.entries, 4)
+			assert.Equal(t, "refreshed: 4 entries", m.status)
+		})
+	}
+}
+
 func TestPendingSelectionIsOneShotAndRespectsFilters(t *testing.T) {
 	m := newTestModel(t)
 	m.pendingSelect = "skills/local/skill-a"
-	m.pendingJobID = 1
-	m.applyEntriesForJob(m.svc.Scan(), scanInstallStates(m.svc, m.svc.Scan()), 1)
+	m.pendingScanRequest = 1
+	m.applyEntriesForScan(m.svc.Scan(), scanInstallStates(m.svc, m.svc.Scan()), 1)
 	require.Equal(t, "skill-a", m.filtered[m.cursor].Name)
 	require.Empty(t, m.pendingSelect)
 
@@ -705,8 +757,8 @@ func TestPendingSelectionIsOneShotAndRespectsFilters(t *testing.T) {
 	m.search = "skill-a"
 	m.refreshFiltered()
 	m.pendingSelect = "skills/local/skill-b"
-	m.pendingJobID = 2
-	m.applyEntriesForJob(m.svc.Scan(), scanInstallStates(m.svc, m.svc.Scan()), 2)
+	m.pendingScanRequest = 2
+	m.applyEntriesForScan(m.svc.Scan(), scanInstallStates(m.svc, m.svc.Scan()), 2)
 	require.Equal(t, "skill-a", m.filtered[m.cursor].Name)
 	require.Equal(t, "skill-a", m.search, "selection never changes a user filter")
 }

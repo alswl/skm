@@ -12,14 +12,14 @@ import (
 // applyEntries installs a freshly scanned catalog and recomputes the in-memory
 // catalog state used by the list page.
 func (m *model) applyEntries(entries []*common.Entry, states installStates) {
-	m.applyEntriesForJob(entries, states, 0)
+	m.applyEntriesForScan(entries, states, 0)
 }
 
-func (m *model) applyEntriesForJob(entries []*common.Entry, states installStates, jobID int64) {
+func (m *model) applyEntriesForScan(entries []*common.Entry, states installStates, request uint64) {
 	m.entries = entries
 	m.installs = states
 	m.computeProviderTabs()
-	want, reveal := m.takePendingSelect(jobID)
+	want, reveal := m.takePendingSelect(request)
 	if reveal {
 		m.revealPendingSelect(want)
 	}
@@ -121,14 +121,15 @@ func (m *model) refreshFiltered() {
 	m.clampView()
 }
 
-func (m *model) takePendingSelect(jobID int64) (string, bool) {
-	if m.pendingSelect == "" || m.pendingJobID == 0 || m.pendingJobID != jobID {
+// A later catalog request can carry the selection if it beats the job scan.
+func (m *model) takePendingSelect(request uint64) (string, bool) {
+	if m.pendingSelect == "" || request < m.pendingScanRequest {
 		return "", false
 	}
 	want, reveal := m.pendingSelect, m.pendingReveal
 	m.pendingSelect = ""
 	m.pendingReveal = false
-	m.pendingJobID = 0
+	m.pendingScanRequest = 0
 	return want, reveal
 }
 

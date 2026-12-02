@@ -80,6 +80,7 @@ func (m *model) handleJobDone(r jobs.Result) tea.Cmd {
 		}
 		return nil
 	}
+	scan := m.scanCmd(scanAfterJob)
 	if r.Err != nil {
 		m.setStatus("task failed: " + r.Err.Error())
 	} else if result, ok := r.Value.(selectionJobResult); ok {
@@ -87,14 +88,14 @@ func (m *model) handleJobDone(r jobs.Result) tea.Cmd {
 		if result.path != "" {
 			m.pendingSelect = result.path
 			m.pendingReveal = result.reveal
-			m.pendingJobID = r.ID
+			m.pendingScanRequest = m.catalogScanRequest
 		}
 	} else if s, ok := r.Value.(string); ok {
 		m.setStatus(s)
 	} else {
 		m.setStatus("task completed")
 	}
-	return scanCmd(m.svc, scanAfterJob, r.ID)
+	return scan
 }
 
 // cancelRunningTask marks the running job stale and cancels it cooperatively
