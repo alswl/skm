@@ -692,8 +692,15 @@ func TestImportSelectsNewEntryAfterRescanAndMakesItVisible(t *testing.T) {
 }
 
 func TestCatalogRefreshOrderingAfterImport(t *testing.T) {
-	for _, newerRefreshFirst := range []bool{false, true} {
-		t.Run(fmt.Sprintf("newer_refresh_first=%t", newerRefreshFirst), func(t *testing.T) {
+	for _, order := range []struct {
+		name                               string
+		oldRefreshFirst, newerRefreshFirst bool
+	}{
+		{name: "post_job_first"},
+		{name: "old_refresh_first", oldRefreshFirst: true},
+		{name: "newer_refresh_first", newerRefreshFirst: true},
+	} {
+		t.Run(order.name, func(t *testing.T) {
 			m := newTestModel(t)
 			old := m.handleKey(runeKey('R'))().(scanDoneMsg)
 			require.Len(t, old.entries, 2)
@@ -713,19 +720,29 @@ func TestCatalogRefreshOrderingAfterImport(t *testing.T) {
 			current := postImport
 			wantStatus := m.status
 			require.Contains(t, wantStatus, "imported zzz-triage")
-			if newerRefreshFirst {
+			if order.oldRefreshFirst {
+				entries, installs, cursor := m.entries, m.installs, m.cursor
+				_, _ = m.Update(old)
+				assert.Same(t, entries[0], m.entries[0], "the old refresh must not replace the catalog")
+				assert.Equal(t, installs, m.installs)
+				assert.Equal(t, cursor, m.cursor)
+				assert.Equal(t, wantStatus, m.status)
+			}
+			if order.newerRefreshFirst {
 				current = m.handleKey(runeKey('R'))().(scanDoneMsg)
 				wantStatus = "refreshed: 3 entries"
 			}
 			_, _ = m.Update(current)
 			require.Equal(t, "zzz-triage", m.filtered[m.cursor].Name)
-			if newerRefreshFirst {
+			if order.newerRefreshFirst {
 				_, _ = m.Update(postImport)
 				require.Empty(t, m.pendingSelect)
 			}
 			require.Equal(t, "zzz-triage", m.filtered[m.cursor].Name)
 
-			_, _ = m.Update(old)
+			if !order.oldRefreshFirst {
+				_, _ = m.Update(old)
+			}
 			assert.Len(t, m.entries, 3)
 			assert.Equal(t, current.cols, m.installs)
 			assert.Equal(t, wantStatus, m.status)

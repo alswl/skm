@@ -258,15 +258,18 @@ type scanDoneMsg struct {
 	directoryTagsErr error
 }
 
-// scanCmd runs the potentially slow filesystem scan off the Bubble Tea event
+func (m *model) scanCmd(reason scanReason) tea.Cmd {
+	m.catalogScanRequest++
+	return scanCatalog(m.svc, reason, m.catalogScanRequest)
+}
+
+// scanCatalog runs the potentially slow filesystem scan off the Bubble Tea event
 // loop, so the program renders immediately instead of blocking before the
 // first frame (startup), and stays responsive to the task center, cancel and
 // navigation while a rescan runs (after a job, or on R). It derives the
 // install states here too, for the same reason and because they are the far
 // more expensive half.
-func (m *model) scanCmd(reason scanReason) tea.Cmd {
-	m.catalogScanRequest++
-	request, svc := m.catalogScanRequest, m.svc
+func scanCatalog(svc *services.Services, reason scanReason, request uint64) tea.Cmd {
 	return func() tea.Msg {
 		entries := svc.Scan()
 		tags, err := svc.CatalogDirectoryTags()
@@ -281,7 +284,8 @@ func (m *model) scanCmd(reason scanReason) tea.Cmd {
 // and cheap enough for the event loop.
 func (m *model) Init() tea.Cmd {
 	if m.loading {
-		return tea.Batch(m.spinnerCmd(), m.scanCmd(scanInitial), waitForResult(m.queue), statusTickCmd())
+		// Startup owns request zero. Subsequent requests are numbered in Update.
+		return tea.Batch(m.spinnerCmd(), scanCatalog(m.svc, scanInitial, 0), waitForResult(m.queue), statusTickCmd())
 	}
 	return waitForResult(m.queue)
 }
@@ -400,7 +404,9 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if msg.reason == scanInitial {
 			m.loading = false
 		}
-		if msg.request < m.catalogScanApplied {
+		// Once an import succeeds, only its rescan or a later request can
+		// update the catalog and replace the import status.
+		if msg.request < m.catalogScanApplied || (m.pendingReveal && msg.request < m.pendingScanRequest) {
 			return m, nil
 		}
 		m.catalogScanApplied = msg.request
