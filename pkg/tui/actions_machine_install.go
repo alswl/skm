@@ -46,7 +46,7 @@ func (m *model) openMachineInstallSkillsWith(skills []string) {
 			return
 		}
 		skills := pickerValues(selected)
-		if m.machine.cursor > 0 || m.machine.filter != "" {
+		if m.machine.filter != "" {
 			m.openMachineInstallTags(services.MachineBatchRequest{Skills: skills})
 		} else {
 			m.openMachineInstallScope(skills)
@@ -56,9 +56,16 @@ func (m *model) openMachineInstallSkillsWith(skills []string) {
 
 func (m *model) openMachineInstallScope(skills []string) {
 	items := []pages.PickerItem{{Label: "user", Value: "user"}, {Label: "directory tags", Value: "tag"}}
+	var back func()
+	directory := ""
 	cursor := 0
-	if m.machine.filter != "" && !m.machine.installFromSkill {
-		cursor = 1
+	if !m.machine.installFromSkill {
+		if m.machine.filter != "" {
+			cursor = 1
+		} else if directory = m.machineScope(); directory != "" {
+			items[0] = pages.PickerItem{Label: "current directory (" + directory + ")", Value: "directory"}
+			back = func() { m.openMachineInstallSkillsWith(skills) }
+		}
 	}
 	if m.machine.installFromSkill && m.cursor < len(m.filtered) {
 		for _, target := range m.svc.Cfg.Targets {
@@ -68,12 +75,18 @@ func (m *model) openMachineInstallScope(skills []string) {
 			}
 		}
 	}
-	m.picker = &pages.Picker{Title: "installation scope", Hint: "enter select  esc cancel", Single: true, Items: items, Cursor: cursor, OnCancel: m.cancelSkillInstall, OnConfirm: func(selected []pages.PickerItem) {
+	hint := "enter select  esc cancel"
+	if back != nil {
+		hint = "enter select  backspace previous  esc cancel"
+	}
+	m.picker = &pages.Picker{Title: "installation scope", Hint: hint, Single: true, Items: items, Cursor: cursor, OnCancel: m.cancelSkillInstall, OnBack: back, OnConfirm: func(selected []pages.PickerItem) {
 		if len(selected) == 0 {
 			return
 		}
 		request := services.MachineBatchRequest{Skills: skills}
 		switch selected[0].Value {
+		case "directory":
+			request.Directories = []string{directory}
 		case "user":
 			request.User = true
 			request.LocalOnly = m.svc.Cfg.UserSkillInstallLocalOnly
@@ -118,7 +131,7 @@ func (m *model) openMachineInstallTags(request services.MachineBatchRequest) {
 	}
 	m.picker = &pages.Picker{Title: "select tags", Hint: "space select  enter next  [t] tag directories  backspace previous  esc cancel", Items: items, Cursor: cursor, OnCancel: m.cancelSkillInstall,
 		OnBack: func() {
-			if m.machine.installFromSkill || (m.machine.cursor == 0 && m.machine.filter == "") {
+			if m.machine.installFromSkill || m.machine.filter == "" {
 				m.openMachineInstallScope(request.Skills)
 			} else {
 				m.openMachineInstallSkillsWith(request.Skills)
@@ -159,7 +172,7 @@ func (m *model) openMachineInstallTargets(request services.MachineBatchRequest) 
 	}
 	m.picker = &pages.Picker{Title: "select clients", OnCancel: m.cancelSkillInstall, Hint: "space select  enter preview  backspace previous  esc cancel", Items: items,
 		OnBack: func() {
-			if request.User {
+			if request.User || len(request.Directories) != 0 {
 				m.openMachineInstallScope(request.Skills)
 			} else {
 				m.openMachineInstallTags(request)

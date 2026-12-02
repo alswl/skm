@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/alswl/skm/skm/pkg/common"
 	"github.com/alswl/skm/skm/pkg/services"
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/stretchr/testify/require"
@@ -202,4 +203,174 @@ func TestUnifiedInstallFromSkillKeepsOriginAndLocalPreference(t *testing.T) {
 	declarations, err := m.svc.ListMachineDeclarations()
 	require.NoError(t, err)
 	require.Empty(t, declarations)
+}
+
+func TestMachineInstallDirectoryScope(t *testing.T) {
+	for _, id := range []string{"a", "c"} {
+		t.Run(id, func(t *testing.T) {
+			m, projects := directoryInstallFixture(t)
+			for m.machineScope() != id {
+				scan := m.handleMachineKey(runeKey('j'))
+				require.NotNil(t, scan)
+				m.acceptMachineScan(scan().(machineScanMsg))
+			}
+			enter := tea.KeyMsg{Type: tea.KeyEnter}
+			back := tea.KeyMsg{Type: tea.KeyBackspace}
+			start := func() {
+				m.handleMachineKey(runeKey('i'))
+				require.Equal(t, "select skills", m.picker.Title)
+				m.handlePickerKey(tea.KeyMsg{Type: tea.KeySpace})
+				m.handlePickerKey(enter)
+				require.Equal(t, "installation scope", m.picker.Title)
+				require.Equal(t, "current directory ("+id+")", m.picker.Items[m.picker.Cursor].Label)
+			}
+			preview := func() *services.MachineBatchPlan {
+				m.handlePickerKey(enter)
+				require.Equal(t, "select clients", m.picker.Title)
+				m.handlePickerKey(tea.KeyMsg{Type: tea.KeySpace})
+				m.handlePickerKey(enter)
+				msg := m.machinePending().(machineInstallPlanMsg)
+				require.NoError(t, msg.err)
+				m.acceptMachineInstallPlan(msg)
+				return msg.plan
+			}
+			assertDisk := func(installed bool) {
+				t.Helper()
+				for dir, path := range projects {
+					link := filepath.Join(path, ".agents", "skills", "skill-a")
+					if installed && dir == id {
+						require.FileExists(t, filepath.Join(link, "SKILL.md"))
+						_, err := os.Readlink(link)
+						require.NoError(t, err)
+					} else {
+						require.NoDirExists(t, filepath.Join(path, ".agents"))
+					}
+					require.NoDirExists(t, filepath.Join(path, ".claude"))
+				}
+				declarations, err := m.svc.ListMachineDeclarations()
+				require.NoError(t, err)
+				if installed {
+					require.Equal(t, []common.Installation{{
+						Skill: "skills/local/skill-a", Target: "codex",
+						Scope: common.InstallationScope{Kind: "directory", Name: id},
+					}}, declarations)
+				} else {
+					require.Empty(t, declarations)
+				}
+			}
+			start()
+			m.handlePickerKey(enter)
+			m.handlePickerKey(back)
+			require.Equal(t, "installation scope", m.picker.Title)
+			m.handlePickerKey(back)
+			require.Equal(t, "select skills", m.picker.Title)
+			require.Len(t, m.picker.Selection(), 1)
+			m.handlePickerKey(enter)
+			m.handlePickerKey(runeKey('j'))
+			m.handlePickerKey(enter)
+			require.Equal(t, "select tags", m.picker.Title)
+			require.Empty(t, m.picker.Selection())
+			m.handlePickerKey(back)
+			require.Equal(t, "installation scope", m.picker.Title)
+			plan := preview()
+			require.Equal(t, []string{id}, plan.Request.Directories)
+			require.Empty(t, plan.Request.Tags)
+			require.Len(t, plan.Items, 1)
+			require.Equal(t, id, plan.Items[0].Directory)
+			require.Len(t, plan.Declarations, 1)
+			require.Equal(t, common.InstallationScope{Kind: "directory", Name: id}, plan.Declarations[0].Install.Scope)
+			require.Contains(t, m.confirm.Prompt, "1 locations across 1 directories")
+			assertDisk(false)
+
+			m.handleConfirmKey(tea.KeyMsg{Type: tea.KeyEsc})
+			require.True(t, m.machine.open)
+			require.Equal(t, id, m.machineScope())
+			assertDisk(false)
+
+			start()
+			preview()
+			m.handleConfirmKey(runeKey('g'))
+			msg := m.machinePending().(machineInstallPlanMsg)
+			require.NoError(t, msg.err)
+			m.acceptMachineInstallPlan(msg)
+			assertDisk(false)
+			m.handleConfirmKey(runeKey('y'))
+			done := m.machinePending().(machineInstallDoneMsg)
+			require.NoError(t, done.err)
+			require.Len(t, done.result.Items, 1)
+			require.Equal(t, "installed", done.result.Items[0].Status)
+			scan := m.acceptMachineInstallDone(done)
+			m.acceptMachineScan(scan().(machineScanMsg))
+			require.True(t, m.machine.open)
+			require.Equal(t, id, m.machineScope())
+			assertDisk(true)
+		})
+	}
+}
+
+func TestMachineInstallDirectoryTagScope(t *testing.T) {
+	for _, origin := range []string{"unfiltered", "filtered"} {
+		t.Run(origin, func(t *testing.T) {
+			m, _ := directoryInstallFixture(t)
+			enter := tea.KeyMsg{Type: tea.KeyEnter}
+			space := tea.KeyMsg{Type: tea.KeySpace}
+			if origin == "filtered" {
+				m.handleMachineKey(runeKey('f'))
+				m.handleMachineKey(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("shared")})
+				scan := m.handleMachineKey(enter)
+				m.acceptMachineScan(scan().(machineScanMsg))
+			}
+			scan := m.handleMachineKey(runeKey('j'))
+			m.acceptMachineScan(scan().(machineScanMsg))
+			require.Equal(t, "a", m.machineScope())
+			m.handleMachineKey(runeKey('i'))
+			m.handlePickerKey(space)
+			m.handlePickerKey(enter)
+			if origin == "unfiltered" {
+				require.Equal(t, "installation scope", m.picker.Title)
+				m.handlePickerKey(runeKey('j'))
+				m.handlePickerKey(enter)
+				require.Empty(t, m.picker.Selection())
+				m.handlePickerKey(space)
+			}
+			require.Equal(t, "select tags", m.picker.Title)
+			require.True(t, m.picker.Items[m.picker.Cursor].Checked)
+			require.Equal(t, "shared", m.picker.Items[m.picker.Cursor].Value)
+			m.handlePickerKey(enter)
+			require.Equal(t, "select clients", m.picker.Title)
+			m.handlePickerKey(space)
+			m.handlePickerKey(enter)
+			msg := m.machinePending().(machineInstallPlanMsg)
+			require.NoError(t, msg.err)
+			require.Empty(t, msg.plan.Request.Directories)
+			require.Equal(t, []string{"shared"}, msg.plan.Request.Tags)
+			require.Len(t, msg.plan.Items, 2)
+			require.Equal(t, "a", msg.plan.Items[0].Directory)
+			require.Equal(t, "b", msg.plan.Items[1].Directory)
+			require.Len(t, msg.plan.Declarations, 1)
+			require.Equal(t, common.InstallationScope{Kind: "tag", Name: "shared"}, msg.plan.Declarations[0].Install.Scope)
+		})
+	}
+}
+
+func directoryInstallFixture(t *testing.T) (model, map[string]string) {
+	t.Helper()
+	m := newTestModel(t)
+	root := t.TempDir()
+	projects := map[string]string{}
+	for _, id := range []string{"a", "b", "c"} {
+		project := filepath.Join(root, id)
+		out, err := exec.Command("git", "init", "-q", project).CombinedOutput()
+		require.NoError(t, err, string(out))
+		var tags []string
+		if id != "c" {
+			tags = []string{"shared"}
+		}
+		require.NoError(t, m.svc.RegisterDirectories(t.Context(), map[string]string{id: project}, tags))
+		projects[id] = project
+	}
+	m.openMachineDirectories()
+	scan := m.acceptMachineDirectories(m.machinePending().(machineDirectoriesMsg))
+	m.acceptMachineScan(scan().(machineScanMsg))
+	return m, projects
 }
