@@ -40,6 +40,8 @@ func (m *model) openMachineInstallSkillsWith(skills []string) {
 		m.setStatus("no active skills")
 		return
 	}
+	// A queued retry must not open a confirmation behind this picker.
+	m.machine.retryPreviewPending = false
 	m.picker = &pages.Picker{Title: "select skills", Hint: "space select  enter next  esc cancel", Items: items, OnConfirm: func(selected []pages.PickerItem) {
 		if len(selected) == 0 {
 			m.setStatus("no skills selected")

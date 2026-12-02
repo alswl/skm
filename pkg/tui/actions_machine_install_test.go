@@ -108,7 +108,7 @@ func TestMachineInstallReportsConflictAndContinues(t *testing.T) {
 	require.NoError(t, preview.err)
 	m.acceptMachineInstallPlan(preview)
 	require.Contains(t, m.confirm.Prompt, "blocked 1")
-	m.confirm.OnYes()
+	m.handleConfirmKey(runeKey('y'))
 	done := m.machinePending().(machineInstallDoneMsg)
 	require.NoError(t, done.err)
 	statuses := map[string]string{}
@@ -122,9 +122,24 @@ func TestMachineInstallReportsConflictAndContinues(t *testing.T) {
 	require.Equal(t, "outside", string(data))
 	scan = m.acceptMachineInstallDone(done)
 	require.NotNil(t, scan)
-	m.acceptMachineScan(scan().(machineScanMsg))
 	require.Contains(t, m.machine.result, "preview the remaining work")
 	require.NoError(t, os.Remove(occupied))
+	t.Run("new install cancels queued preview", func(t *testing.T) {
+		m.Update(runeKey('v'))
+		require.True(t, m.machine.retryPreviewPending)
+		m.Update(runeKey('i'))
+		require.NotNil(t, m.picker)
+		require.Equal(t, "select skills", m.picker.Title)
+
+		_, retry := m.Update(scan())
+		if retry != nil {
+			m.Update(retry())
+		}
+		m.Update(tea.KeyMsg{Type: tea.KeyEsc})
+		require.Nil(t, m.picker)
+		require.Nil(t, m.confirm, "cancel must return to the directory page")
+		require.Contains(t, m.View(), "preview the remaining work")
+	})
 	m.handleMachineKey(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("v")})
 	retry := m.machinePending().(machineInstallPlanMsg)
 	require.NoError(t, retry.err)
