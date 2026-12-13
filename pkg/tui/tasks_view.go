@@ -49,7 +49,7 @@ func (m *model) handleTasksKey(msg tea.KeyMsg) tea.Cmd {
 		}
 		t := tasks[m.tasksCursor]
 		if t.State != jobs.JobQueued && t.State != jobs.JobRunning {
-			m.setStatus(m.translation.Format("cancel: %s is already %s", t.Name, t.State))
+			m.setStatus(m.translation.Format("cancel: %s is already %s", t.Name, m.translation.Text(t.State.String())))
 			return nil
 		}
 		m.queue.Cancel(t.ID)

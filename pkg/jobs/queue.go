@@ -2,9 +2,10 @@ package jobs
 
 import (
 	"context"
-	"fmt"
 	"sync"
 	"time"
+
+	"github.com/alswl/skm/skm/pkg/common"
 )
 
 // DefaultTimeout bounds how long one job may run. Jobs shell out to git
@@ -26,6 +27,16 @@ type Result struct {
 	ID    int64
 	Value any
 	Err   error
+}
+
+// timeoutError exposes the display diagnostic as a leaf error, like the
+// original timeout result. The deadline replaces the job's error.
+type timeoutError common.Diagnostic
+
+func (e *timeoutError) Error() string { return (*common.Diagnostic)(e).Error() }
+
+func (e *timeoutError) Message() (string, []any) {
+	return (*common.Diagnostic)(e).Message()
 }
 
 // JobState is the lifecycle state of a job as reported by Snapshot (FR-039).
@@ -260,7 +271,7 @@ func (q *Queue) worker() {
 			// A job that respects the context reports its own aborted error,
 			// and one that ignores it may even report success; neither says
 			// why it stopped, so the deadline names itself here.
-			value, err = nil, fmt.Errorf("%s: timed out after %s", job.Name, q.timeout)
+			value, err = nil, (*timeoutError)(common.Diagnosticf("job.timeout", "%s: timed out after %s", job.Name, q.timeout))
 		}
 		cancel()
 		q.finishJob(job, err)

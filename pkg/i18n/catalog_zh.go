@@ -1,6 +1,7 @@
 package i18n
 
 var diagnosticMessages = map[string]string{
+	"job.timeout":                    "%s：%s 后超时",
 	"provider.default_branch":        "默认分支",
 	"target.validate_missing":        "找不到目标 %q",
 	"target.validate_plugin_missing": "类型 %q 使用的策略插件 %q 未加载",
