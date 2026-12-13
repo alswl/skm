@@ -18,8 +18,9 @@ var startupTranslation i18n.Translator
 // previewFlag preserves pflag's argument consumption without invoking command
 // setters or changing the flags Cobra will use for real execution.
 type previewFlag struct {
-	kind  string
-	value string
+	kind            string
+	value           string
+	tolerateInvalid bool
 }
 
 func (v *previewFlag) Type() string   { return v.kind }
@@ -28,11 +29,17 @@ func (v *previewFlag) Set(s string) error {
 	switch v.kind {
 	case "bool":
 		if _, err := strconv.ParseBool(s); err != nil {
+			if v.tolerateInvalid {
+				return nil
+			}
 			return err
 		}
 	case "stringSlice":
 		if s != "" {
 			if _, err := csv.NewReader(strings.NewReader(s)).Read(); err != nil {
+				if v.tolerateInvalid {
+					return nil
+				}
 				return err
 			}
 		}
@@ -41,38 +48,48 @@ func (v *previewFlag) Set(s string) error {
 	return nil
 }
 
-func startupConfigDir(root *cobra.Command, args []string) string {
-	cmd, rest, _ := root.Find(args)
-	if cmd == nil || cmd.DisableFlagParsing {
-		return ""
-	}
-	cmd.InitDefaultHelpFlag()
-	cmd.InitDefaultVersionFlag()
+func previewFlags(cmd *cobra.Command, args []string, tolerant bool) *pflag.FlagSet {
 	flags := pflag.NewFlagSet(cmd.Name(), pflag.ContinueOnError)
 	flags.SetOutput(io.Discard)
 	flags.ParseErrorsAllowlist = pflag.ParseErrorsAllowlist(cmd.FParseErrWhitelist)
+	if tolerant {
+		flags.ParseErrorsAllowlist.UnknownFlags = true
+	}
 	copyFlag := func(flag *pflag.Flag) {
 		if flags.Lookup(flag.Name) != nil {
 			return
 		}
 		copy := *flag
-		copy.Value = &previewFlag{kind: flag.Value.Type()}
+		copy.Value = &previewFlag{kind: flag.Value.Type(), tolerateInvalid: tolerant}
+		copy.Changed = false
 		copy.Deprecated = ""
 		copy.ShorthandDeprecated = ""
 		flags.AddFlag(&copy)
 	}
 	cmd.Flags().VisitAll(copyFlag)
 	cmd.InheritedFlags().VisitAll(copyFlag)
-	// Keep successfully parsed earlier flags when a later flag fails.
-	_ = flags.Parse(rest)
-	if flag := flags.Lookup("config"); flag != nil && flag.Changed {
-		return flag.Value.String()
-	}
-	return ""
+	_ = flags.Parse(args)
+	return flags
 }
 
-func selectStartupLanguage(root *cobra.Command, args []string, getenv func(string) string) i18n.Translator {
-	return i18n.Startup(config.StartupLanguage(startupConfigDir(root, args)), getenv)
+func startupOptions(root *cobra.Command, args []string, getenv func(string) string) (i18n.Translator, bool) {
+	cmd, rest, _ := root.Find(args)
+	var configDir string
+	var wantsJSON bool
+	if cmd != nil && !cmd.DisableFlagParsing {
+		cmd.InitDefaultHelpFlag()
+		cmd.InitDefaultVersionFlag()
+		// Preserve the existing config lookup on incomplete invocations.
+		if flag := previewFlags(cmd, rest, false).Lookup("config"); flag != nil && flag.Changed {
+			configDir = flag.Value.String()
+		}
+		// Resolve output intent even when Cobra stops on an earlier error.
+		// pflag still consumes known option values and honors the -- boundary.
+		if flag := previewFlags(cmd, rest, true).Lookup("json"); flag != nil {
+			wantsJSON, _ = strconv.ParseBool(flag.Value.String())
+		}
+	}
+	return i18n.Startup(config.StartupLanguage(configDir), getenv), wantsJSON
 }
 
 func installLocalizedHelp(root *cobra.Command, tr i18n.Translator) func() {
@@ -144,7 +161,11 @@ func translateCommandError(err error, tr i18n.Translator) string {
 		return output
 	}
 	if parts := commandUnknown.FindStringSubmatch(output); len(parts) != 0 {
-		return parts[2] + " 的未知命令 " + parts[1] + output[len(parts[0]):]
+		tail := output[len(parts[0]):]
+		if suggestions, ok := strings.CutPrefix(tail, "\n\nDid you mean this?\n"); ok {
+			tail = "\n\n" + tr.Text("Did you mean this?") + "\n" + suggestions
+		}
+		return parts[2] + " 的未知命令 " + parts[1] + tail
 	}
 	if parts := commandArity.FindStringSubmatch(output); len(parts) != 0 {
 		qualifier := ""

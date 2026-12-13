@@ -421,6 +421,7 @@ var diagnosticMessages = map[string]string{
 }
 
 var textMessages = map[string]string{
+	"Did you mean this?": "你是否想使用以下命令？",
 	"Manage a local repository of AI coding skills and commands": "管理 AI 编程技能和命令的本地仓库",
 	`skm manages a repository of AI coding skills and commands: browse,
 search, install, import, update, archive, convert and replicate them.

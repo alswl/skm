@@ -154,3 +154,44 @@ func TestE2ELocalizedProviderAndPluginFailures(t *testing.T) {
 	require.Equal(t, "protocol_error", diagnostic["code"])
 	require.Contains(t, stderr, "invalid JSON response")
 }
+
+func TestE2EParseErrorLanguageFollowsJSONIntent(t *testing.T) {
+	base := t.TempDir()
+	t.Setenv("HOME", filepath.Join(base, "home"))
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(base, "xdg"))
+	t.Setenv("LC_ALL", "zh_CN.UTF-8")
+	const unknown = "--made-up-review-flag"
+	for _, tc := range []struct {
+		name string
+		args []string
+		want string
+	}{
+		{"JSON after error", []string{unknown, "--json"}, "unknown flag: " + unknown},
+		{"JSON before error", []string{"--json", unknown}, "unknown flag: " + unknown},
+		{"JSON explicit true", []string{unknown, "--json=true"}, "unknown flag: " + unknown},
+		{"JSON disabled", []string{unknown, "--json=false"}, "未知选项：" + unknown},
+		{"last setting wins", []string{"--json", unknown, "--json=false"}, "未知选项：" + unknown},
+		{"after delimiter", []string{unknown, "--", "--json"}, "未知选项：" + unknown},
+		{"used as separate value", []string{"--root", "--json", unknown}, "未知选项：" + unknown},
+		{"used as equals value", []string{"--root=--json", unknown}, "未知选项：" + unknown},
+		{"value after error", []string{unknown, "--root", "--json"}, "未知选项：" + unknown},
+		{"plain human", []string{unknown}, "未知选项：" + unknown},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			out, stderr, code := e2eRun(t, append([]string{"list"}, tc.args...)...)
+			require.Equal(t, 2, code)
+			require.Empty(t, out)
+			require.Equal(t, "skm: "+tc.want+"\n", stderr)
+		})
+	}
+
+	out, stderr, code := e2eRun(t, "shares", "--help")
+	require.Equal(t, 2, code)
+	require.Empty(t, out)
+	require.Equal(t, "skm: \"skm\" 的未知命令 \"shares\"\n\n你是否想使用以下命令？\n\tshare\n\n", stderr)
+	t.Setenv("LC_ALL", "en_US.UTF-8")
+	out, stderr, code = e2eRun(t, "shares", "--help")
+	require.Equal(t, 2, code)
+	require.Empty(t, out)
+	require.Equal(t, "skm: unknown command \"shares\" for \"skm\"\n\nDid you mean this?\n\tshare\n\n", stderr)
+}
