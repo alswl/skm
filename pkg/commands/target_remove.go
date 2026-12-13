@@ -22,7 +22,7 @@ var targetRemoveCmd = &cobra.Command{
 		if flagJSON {
 			return printJSON(cmd, map[string]any{"removed": targetFlags.name, "success": true})
 		}
-		fmt.Fprintf(cmd.OutOrStdout(), "removed %s\n", targetFlags.name)
+		fmt.Fprintf(cmd.OutOrStdout(), startupTranslation.Text("removed %s\n"), targetFlags.name)
 		return nil
 	},
 }

@@ -79,13 +79,13 @@ func printShareApplyResult(cmd *cobra.Command, result *services.ShareApplyResult
 	for _, item := range result.Items {
 		switch item.Status {
 		case "imported":
-			fmt.Fprintf(cmd.OutOrStdout(), "imported %q, but %s\n", item.Name, item.Reason)
+			fmt.Fprintf(cmd.OutOrStdout(), startupTranslation.Text("imported %q, but %s\n"), item.Name, startupTranslation.ErrorText(item.Reason, item.Diagnostic))
 		case "skipped", "failed":
-			fmt.Fprintf(cmd.OutOrStdout(), "%s %q: %s\n", item.Status, item.Name, item.Reason)
+			fmt.Fprintf(cmd.OutOrStdout(), "%s %q: %s\n", startupTranslation.Text(item.Status), item.Name, startupTranslation.ErrorText(item.Reason, item.Diagnostic))
 		default:
-			fmt.Fprintf(cmd.OutOrStdout(), "%s %q (%s)\n", item.Status, item.Name, item.Kind)
+			fmt.Fprintf(cmd.OutOrStdout(), "%s %q (%s)\n", startupTranslation.Text(item.Status), item.Name, startupTranslation.Text(string(item.Kind)))
 			for _, report := range item.Results {
-				fmt.Fprintf(cmd.OutOrStdout(), "  %s -> %s\n", report.Target, report.Status)
+				fmt.Fprintf(cmd.OutOrStdout(), "  %s -> %s\n", report.Target, startupTranslation.Text(string(report.Status)))
 			}
 		}
 	}

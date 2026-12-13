@@ -22,9 +22,9 @@ var providerListCmd = &cobra.Command{
 		}
 		for _, p := range rep.Providers {
 			if p.Loaded {
-				fmt.Fprintf(cmd.OutOrStdout(), "%-14s %-8s %s\n", p.ID, p.Kind, p.Description)
+				fmt.Fprintf(cmd.OutOrStdout(), "%-14s %-8s %s\n", p.ID, startupTranslation.Text(p.Kind), startupTranslation.Text(p.Description))
 			} else {
-				fmt.Fprintf(cmd.OutOrStdout(), "%-14s %-8s FAILED: %s\n", orDashStr(p.ID), p.Kind, p.Error.Message)
+				fmt.Fprintf(cmd.OutOrStdout(), startupTranslation.Text("%-14s %-8s FAILED: %s\n"), orDashStr(p.ID), p.Kind, p.Error.Message)
 			}
 		}
 		return nil

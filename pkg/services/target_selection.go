@@ -1,7 +1,6 @@
 package services
 
 import (
-	"fmt"
 	"strings"
 
 	"github.com/alswl/skm/skm/pkg/common"
@@ -29,13 +28,13 @@ func (s *Services) resolveTarget(kind common.EntryKind, name string) (common.Ins
 	switch len(candidates) {
 	case 0:
 		if foundPlatform {
-			return common.InstallTarget{}, fmt.Errorf("platform %q does not accept a %s entry", name, kind)
+			return common.InstallTarget{}, common.Diagnosticf("target.platform_kind", "platform %q does not accept a %s entry", name, kind)
 		}
-		return common.InstallTarget{}, fmt.Errorf("unknown target %q; use a target name or platform from 'skm target list'", name)
+		return common.InstallTarget{}, common.Diagnosticf("target.unknown", "unknown target %q; use a target name or platform from 'skm target list'", name)
 	case 1:
 		return candidates[0], nil
 	default:
-		return common.InstallTarget{}, fmt.Errorf("platform %q is ambiguous for %s entries; select a target name: %s", name, kind, strings.Join(candidateNames, ", "))
+		return common.InstallTarget{}, common.Diagnosticf("target.ambiguous", "platform %q is ambiguous for %s entries; select a target name: %s", name, kind, strings.Join(candidateNames, ", "))
 	}
 }
 

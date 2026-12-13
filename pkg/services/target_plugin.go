@@ -120,7 +120,7 @@ func NewTargetPlugin(path string) (*TargetPlugin, error) {
 	case errors.Is(err, plugins.ErrEmptyID):
 		return nil, &TargetPluginError{Code: CodeTargetEmptyID, Message: fmt.Sprintf("target plugin %s: returned an empty id", path)}
 	case err != nil:
-		return nil, fmt.Errorf("target plugin %s: %w", path, err)
+		return nil, common.Diagnosticf("plugin.target", "target plugin %s: %w", path, err)
 	}
 	return p, nil
 }

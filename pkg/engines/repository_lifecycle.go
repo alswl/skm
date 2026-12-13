@@ -2,7 +2,6 @@ package engines
 
 import (
 	"context"
-	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -15,7 +14,7 @@ import (
 // provider/group layout (FR-025).
 func (r *Repository) Archive(ctx context.Context, entry *common.Entry, opts LifecycleOptions) (string, error) {
 	if entry.Status != common.StatusActive {
-		return "", common.WithExitCode(fmt.Errorf("archive: entry %q is %s; only active entries can be archived", entry.Name, entry.Status), common.ExitObject)
+		return "", common.WithExitCode(common.Diagnosticf("lifecycle.archive_state", "archive: entry %q is %s; only active entries can be archived", entry.Name, entry.Status), common.ExitObject)
 	}
 	dest := r.archivedPath(entry)
 	if opts.DryRun {
@@ -30,7 +29,7 @@ func (r *Repository) Archive(ctx context.Context, entry *common.Entry, opts Life
 // Unarchive moves an archived entry back to its kind's active tree (FR-025).
 func (r *Repository) Unarchive(ctx context.Context, entry *common.Entry, opts LifecycleOptions) (string, error) {
 	if entry.Status != common.StatusArchived {
-		return "", common.WithExitCode(fmt.Errorf("unarchive: entry %q is %s; only archived entries can be unarchived", entry.Name, entry.Status), common.ExitObject)
+		return "", common.WithExitCode(common.Diagnosticf("lifecycle.unarchive_state", "unarchive: entry %q is %s; only archived entries can be unarchived", entry.Name, entry.Status), common.ExitObject)
 	}
 	rel, err := filepath.Rel(filepath.Join(r.root, "archived"), entry.Path)
 	if err != nil {
@@ -50,7 +49,7 @@ func (r *Repository) Unarchive(ctx context.Context, entry *common.Entry, opts Li
 // --force, FR-025/FR-031).
 func (r *Repository) Delete(ctx context.Context, entry *common.Entry, opts LifecycleOptions) error {
 	if !opts.Force {
-		return common.WithExitCode(fmt.Errorf("delete: entry %q requires --force to be permanently removed", entry.Name), common.ExitObject)
+		return common.WithExitCode(common.Diagnosticf("lifecycle.delete_force", "delete: entry %q requires --force to be permanently removed", entry.Name), common.ExitObject)
 	}
 	if opts.DryRun {
 		return nil
@@ -72,13 +71,13 @@ func (r *Repository) Delete(ctx context.Context, entry *common.Entry, opts Lifec
 // without side effects (FR-026).
 func (r *Repository) ConvertContent(ctx context.Context, entry *common.Entry, newKind common.EntryKind) (*common.Entry, error) {
 	if entry.Status != common.StatusActive {
-		return nil, common.WithExitCode(fmt.Errorf("convert: entry %q is %s; only active entries can be converted", entry.Name, entry.Status), common.ExitObject)
+		return nil, common.WithExitCode(common.Diagnosticf("lifecycle.convert_state", "convert: entry %q is %s; only active entries can be converted", entry.Name, entry.Status), common.ExitObject)
 	}
 	if !entry.IsDirectory() {
-		return nil, common.WithExitCode(fmt.Errorf("convert: entry %q is a single-file command and cannot be converted", entry.Name), common.ExitObject)
+		return nil, common.WithExitCode(common.Diagnosticf("lifecycle.convert_single", "convert: entry %q is a single-file command and cannot be converted", entry.Name), common.ExitObject)
 	}
 	if entry.Kind == newKind {
-		return nil, common.WithExitCode(fmt.Errorf("convert: entry %q is already a %s", entry.Name, newKind), common.ExitObject)
+		return nil, common.WithExitCode(common.Diagnosticf("lifecycle.convert_kind", "convert: entry %q is already a %s", entry.Name, newKind), common.ExitObject)
 	}
 
 	// Stage a new tree: copy, rename marker, drop meta.json.
@@ -90,7 +89,7 @@ func (r *Repository) ConvertContent(ctx context.Context, entry *common.Entry, ne
 	oldMarker := entry.Kind.MarkerFile()
 	newMarker := newKind.MarkerFile()
 	if err := os.Rename(filepath.Join(tmp, oldMarker), filepath.Join(tmp, newMarker)); err != nil {
-		return nil, common.WithExitCode(fmt.Errorf("convert: rename marker: %w", err), common.ExitError)
+		return nil, common.WithExitCode(common.Diagnosticf("lifecycle.convert_marker", "convert: rename marker: %w", err), common.ExitError)
 	}
 	if err := dal.RemoveMeta(tmp); err != nil {
 		return nil, common.WithExitCode(err, common.ExitError)
@@ -156,14 +155,14 @@ func (r *Repository) Normalize(ctx context.Context, entry *common.Entry, provide
 	switch entry.Status {
 	case common.StatusNonStandard, common.StatusActive:
 	default:
-		return "", common.WithExitCode(fmt.Errorf("normalize: entry %q is %s; only non-standard or active entries can be moved", entry.Name, entry.Status), common.ExitObject)
+		return "", common.WithExitCode(common.Diagnosticf("lifecycle.normalize_state", "normalize: entry %q is %s; only non-standard or active entries can be moved", entry.Name, entry.Status), common.ExitObject)
 	}
 	if provider == "" {
 		provider = "local"
 	}
 	dest := r.normalizeDest(entry, provider)
 	if dal.PathExists(dest) {
-		return "", common.WithExitCode(fmt.Errorf("normalize: destination %q already exists; resolve the conflict manually", dest), common.ExitObject)
+		return "", common.WithExitCode(common.Diagnosticf("lifecycle.normalize_dest", "normalize: destination %q already exists; resolve the conflict manually", dest), common.ExitObject)
 	}
 	if opts.DryRun {
 		return dest, nil

@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/alswl/skm/skm/pkg/common"
+
 	"github.com/alswl/skm/skm/pkg/plugins"
 	"github.com/alswl/skm/skm/pkg/providers"
 )
@@ -68,7 +70,7 @@ func NewPluginProvider(path string) (*PluginProvider, error) {
 	case errors.Is(err, plugins.ErrEmptyID):
 		return nil, &providers.ProviderError{Code: providers.CodeEmptyID, Message: fmt.Sprintf("plugin %s: returned an empty id", path)}
 	case err != nil:
-		return nil, fmt.Errorf("plugin %s: %w", path, err)
+		return nil, common.Diagnosticf("plugin.load", "plugin %s: %w", path, err)
 	}
 	return p, nil
 }

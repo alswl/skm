@@ -1,7 +1,6 @@
 package services
 
 import (
-	"fmt"
 	"os"
 	"path/filepath"
 	"sort"
@@ -16,20 +15,20 @@ func (s *Services) machineUserRoot(name string) (string, string, error) {
 	for i := range s.Cfg.Targets {
 		if s.Cfg.Targets[i].Name == name {
 			if target != nil {
-				return "", "", fmt.Errorf("duplicate target %q", name)
+				return "", "", common.Diagnosticf("target.duplicate", "duplicate target %q", name)
 			}
 			target = &s.Cfg.Targets[i]
 		}
 	}
 	if target == nil {
-		return "", "", fmt.Errorf("unknown target %q", name)
+		return "", "", common.Diagnosticf("target.name_unknown", "unknown target %q", name)
 	}
 	strategy, ok := target.EffectiveStrategy(common.KindSkill)
 	if !target.AcceptsKind(common.KindSkill) || !ok || strategy != common.StrategySkillSymlink {
-		return "", "", fmt.Errorf("target %q does not support direct skill links", name)
+		return "", "", common.Diagnosticf("target.no_direct_links", "target %q does not support direct skill links", name)
 	}
 	if !filepath.IsAbs(target.Path) {
-		return "", "", fmt.Errorf("target %q path is not absolute", name)
+		return "", "", common.Diagnosticf("target.relative", "target %q path is not absolute", name)
 	}
 	path := filepath.Clean(target.Path)
 	ancestor := path
@@ -41,7 +40,7 @@ func (s *Services) machineUserRoot(name string) (string, string, error) {
 				return "", "", err
 			}
 			if !info.IsDir() {
-				return "", "", fmt.Errorf("target ancestor %q is not a directory", ancestor)
+				return "", "", common.Diagnosticf("target.ancestor", "target ancestor %q is not a directory", ancestor)
 			}
 			rel, err := filepath.Rel(ancestor, path)
 			if err != nil {
@@ -82,10 +81,10 @@ func (s *Services) previewMachineBatchItems(request MachineBatchRequest, directo
 		for _, skill := range request.Skills {
 			entry, err := s.ResolveEntry(skill)
 			if err != nil || entry == nil || entry.Kind != common.KindSkill || entry.Status != common.StatusActive {
-				return nil, fmt.Errorf("active skill %q not found", skill)
+				return nil, common.Diagnosticf("machine.skill.not_active", "active skill %q not found", skill)
 			}
 			if rule != "" && !common.NameSatisfies(rule, entry.Name) {
-				return nil, fmt.Errorf("skill %q does not satisfy target %q naming rule", skill, target)
+				return nil, common.Diagnosticf("target.skill_naming", "skill %q does not satisfy target %q naming rule", skill, target)
 			}
 			ref := s.MachineSkillReference(entry)
 			sources, err := installer.MachineSourceIndex([]installer.MachineSource{{Path: entry.Path, Skill: ref}})

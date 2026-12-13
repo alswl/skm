@@ -3,7 +3,6 @@ package services
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -22,10 +21,11 @@ type BackupCreateResult struct {
 }
 
 type BackupRestoreItemResult struct {
-	Path    string                 `json:"path"`
-	Status  string                 `json:"status"` // restored | failed
-	Reason  string                 `json:"reason,omitempty"`
-	Results []common.InstallReport `json:"results,omitempty"`
+	Path       string                 `json:"path"`
+	Status     string                 `json:"status"` // restored | failed
+	Reason     string                 `json:"reason,omitempty"`
+	Diagnostic error                  `json:"-"`
+	Results    []common.InstallReport `json:"results,omitempty"`
 }
 
 type BackupRestoreResult struct {
@@ -80,13 +80,13 @@ func (s *Services) CreateBackup(_ context.Context, dest string) (*BackupCreateRe
 		}
 		roots, err := collectBackupRoots(s.Cfg.Root, src)
 		if err != nil {
-			return nil, common.WithExitCode(fmt.Errorf("backup: %w", err), common.ExitError)
+			return nil, common.WithExitCode(common.Diagnosticf("backup.generic", "backup: %w", err), common.ExitError)
 		}
 		doc.Roots = append(doc.Roots, roots...)
 		doc.Entries = append(doc.Entries, top)
 	}
 	if len(doc.Entries) == 0 {
-		return nil, common.WithExitCode(fmt.Errorf("backup: no local repository content to back up"), common.ExitObject)
+		return nil, common.WithExitCode(common.Diagnosticf("backup.empty_repo", "backup: no local repository content to back up"), common.ExitObject)
 	}
 	sort.Strings(doc.Roots)
 	for _, root := range doc.Roots {
@@ -106,10 +106,10 @@ func (s *Services) CreateBackup(_ context.Context, dest string) (*BackupCreateRe
 	}
 
 	if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
-		return nil, common.WithExitCode(fmt.Errorf("backup: %w", err), common.ExitError)
+		return nil, common.WithExitCode(common.Diagnosticf("backup.generic", "backup: %w", err), common.ExitError)
 	}
 	if err := writeBackupDocument(dest, doc); err != nil {
-		return nil, common.WithExitCode(fmt.Errorf("backup: %w", err), common.ExitError)
+		return nil, common.WithExitCode(common.Diagnosticf("backup.generic", "backup: %w", err), common.ExitError)
 	}
 	return &BackupCreateResult{Path: dest, Entries: doc.Entries}, nil
 }
@@ -129,14 +129,14 @@ func (s *Services) RestoreBackup(ctx context.Context, src string, force bool) (*
 		src = latest
 	}
 	if !dal.PathExists(src) {
-		return nil, common.WithExitCode(fmt.Errorf("backup: %q not found", src), common.ExitObject)
+		return nil, common.WithExitCode(common.Diagnosticf("backup.missing", "backup: %q not found", src), common.ExitObject)
 	}
 	doc, err := readBackupDocument(src)
 	if err != nil {
-		return nil, common.WithExitCode(fmt.Errorf("backup: %w", err), common.ExitError)
+		return nil, common.WithExitCode(common.Diagnosticf("backup.generic", "backup: %w", err), common.ExitError)
 	}
 	if len(doc.Roots) == 0 {
-		return nil, common.WithExitCode(fmt.Errorf("backup: %q contains no entries", src), common.ExitObject)
+		return nil, common.WithExitCode(common.Diagnosticf("backup.empty", "backup: %q contains no entries", src), common.ExitObject)
 	}
 
 	result := &BackupRestoreResult{Path: src, Items: make([]BackupRestoreItemResult, 0, len(doc.Roots)), Success: true}
@@ -144,13 +144,18 @@ func (s *Services) RestoreBackup(ctx context.Context, src string, force bool) (*
 		item := BackupRestoreItemResult{Path: root}
 		entry, err := s.ResolveEntry(root)
 		if err != nil || entry == nil {
-			item.Status, item.Reason = "failed", "entry no longer exists in the repository; backup carries no file content to recreate it"
+			item.Status = "failed"
+			item.Diagnostic = common.Diagnosticf("backup.entry_missing", "entry no longer exists in the repository; backup carries no file content to recreate it")
+			item.Reason = item.Diagnostic.Error()
 			result.Success = false
 			result.Items = append(result.Items, item)
 			continue
 		}
 		item.Status = "restored"
-		item.Results, item.Reason = s.reinstallBackupEntry(ctx, root, installTargetsFor(doc.Installs, root), force)
+		item.Results, item.Diagnostic = s.reinstallBackupEntry(ctx, root, installTargetsFor(doc.Installs, root), force)
+		if item.Diagnostic != nil {
+			item.Reason = item.Diagnostic.Error()
+		}
 		result.Items = append(result.Items, item)
 	}
 	return result, nil
@@ -162,7 +167,7 @@ func (s *Services) RestoreBackup(ctx context.Context, src string, force bool) (*
 func (s *Services) latestBackupPath() (string, error) {
 	entries, err := os.ReadDir(s.backupsDir())
 	if err != nil {
-		return "", common.WithExitCode(fmt.Errorf("backup: no backups found"), common.ExitObject)
+		return "", common.WithExitCode(common.Diagnosticf("backup.no_backups", "backup: no backups found"), common.ExitObject)
 	}
 	var newest string
 	var newestAt time.Time
@@ -179,7 +184,7 @@ func (s *Services) latestBackupPath() (string, error) {
 		}
 	}
 	if newest == "" {
-		return "", common.WithExitCode(fmt.Errorf("backup: no backups found"), common.ExitObject)
+		return "", common.WithExitCode(common.Diagnosticf("backup.no_backups", "backup: no backups found"), common.ExitObject)
 	}
 	return newest, nil
 }
@@ -223,13 +228,13 @@ func installTargetsFor(installs []backupEntryInstall, root string) []string {
 // recorded targets still exist and still accept it. A target that was
 // removed or reconfigured since the backup was taken is silently dropped
 // rather than failing the whole reinstall.
-func (s *Services) reinstallBackupEntry(ctx context.Context, root string, targets []string, force bool) ([]common.InstallReport, string) {
+func (s *Services) reinstallBackupEntry(ctx context.Context, root string, targets []string, force bool) ([]common.InstallReport, error) {
 	if len(targets) == 0 {
-		return nil, ""
+		return nil, nil
 	}
 	entry, err := s.ResolveEntry(root)
 	if err != nil || entry == nil {
-		return nil, "restored, but could not resolve the entry to reinstall it"
+		return nil, common.Diagnosticf("backup.entry_unresolved", "restored, but could not resolve the entry to reinstall it")
 	}
 	var valid []string
 	for _, name := range targets {
@@ -240,13 +245,13 @@ func (s *Services) reinstallBackupEntry(ctx context.Context, root string, target
 		valid = append(valid, name)
 	}
 	if len(valid) == 0 {
-		return nil, ""
+		return nil, nil
 	}
 	installed, err := s.Install(ctx, root, InstallOptions{Targets: valid, Force: force})
 	if err != nil {
-		return nil, "restored; reinstalling to its prior targets failed: " + err.Error()
+		return nil, common.Diagnosticf("backup.reinstall", "restored; reinstalling to its prior targets failed: %w", err)
 	}
-	return installed.Results, ""
+	return installed.Results, nil
 }
 
 func writeBackupDocument(dest string, doc backupDocument) error {

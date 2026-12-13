@@ -2,7 +2,6 @@ package services
 
 import (
 	"encoding/base64"
-	"fmt"
 	"regexp"
 	"sort"
 	"strings"
@@ -48,7 +47,7 @@ func encodeSharePayload(payload SharePayload) (string, error) {
 		return entryLess(entries[i].Kind, entries[i].Name, entries[j].Kind, entries[j].Name)
 	})
 	if len(entries) == 0 {
-		return "", fmt.Errorf("share: payload has no entries")
+		return "", common.Diagnosticf("share.encode_empty", "share: payload has no entries")
 	}
 
 	manifest := shareManifest{Version: shareManifestVersion}
@@ -60,19 +59,19 @@ func encodeSharePayload(payload SharePayload) (string, error) {
 
 	encMode, err := cbor.CanonicalEncOptions().EncMode()
 	if err != nil {
-		return "", fmt.Errorf("share: create CBOR encoder: %w", err)
+		return "", common.Diagnosticf("share.encoder", "share: create CBOR encoder: %w", err)
 	}
 	raw, err := encMode.Marshal(manifest)
 	if err != nil {
-		return "", fmt.Errorf("share: encode CBOR: %w", err)
+		return "", common.Diagnosticf("share.encode", "share: encode CBOR: %w", err)
 	}
 	encoder, err := zstd.NewWriter(nil, zstd.WithEncoderCRC(false), zstd.WithEncoderLevel(zstd.SpeedBetterCompression))
 	if err != nil {
-		return "", fmt.Errorf("share: create compressor: %w", err)
+		return "", common.Diagnosticf("share.compressor", "share: create compressor: %w", err)
 	}
 	compressed := encoder.EncodeAll(raw, nil)
 	if err := encoder.Close(); err != nil {
-		return "", fmt.Errorf("share: close compressor: %w", err)
+		return "", common.Diagnosticf("share.close_compressor", "share: close compressor: %w", err)
 	}
 	return shareCodecPrefix + shareTokenEncoding.EncodeToString(compressed), nil
 }
@@ -108,40 +107,40 @@ func decodeKind(code uint64) (common.EntryKind, bool) {
 func decodeSharePayload(token string) (SharePayload, error) {
 	token = strings.TrimSpace(token)
 	if !strings.HasPrefix(token, shareCodecPrefix) {
-		return SharePayload{}, fmt.Errorf("share: PAYLOAD must start with %q", shareCodecPrefix)
+		return SharePayload{}, common.Diagnosticf("share.payload_prefix", "share: PAYLOAD must start with %q", shareCodecPrefix)
 	}
 	encoded := strings.TrimPrefix(token, shareCodecPrefix)
 	if encoded == "" || !shareAlphabet.MatchString(encoded) {
-		return SharePayload{}, fmt.Errorf("share: PAYLOAD contains invalid characters after %q", shareCodecPrefix)
+		return SharePayload{}, common.Diagnosticf("share.payload_characters", "share: PAYLOAD contains invalid characters after %q", shareCodecPrefix)
 	}
 	compressed, err := shareTokenEncoding.DecodeString(encoded)
 	if err != nil {
-		return SharePayload{}, fmt.Errorf("share: decode PAYLOAD: %w", err)
+		return SharePayload{}, common.Diagnosticf("share.payload_decode", "share: decode PAYLOAD: %w", err)
 	}
 	decoder, err := zstd.NewReader(nil, zstd.WithDecoderMaxMemory(64<<20))
 	if err != nil {
-		return SharePayload{}, fmt.Errorf("share: create decompressor: %w", err)
+		return SharePayload{}, common.Diagnosticf("share.decompressor", "share: create decompressor: %w", err)
 	}
 	raw, err := decoder.DecodeAll(compressed, nil)
 	decoder.Close()
 	if err != nil {
-		return SharePayload{}, fmt.Errorf("share: decompress PAYLOAD: %w", err)
+		return SharePayload{}, common.Diagnosticf("share.decompress", "share: decompress PAYLOAD: %w", err)
 	}
 	if len(raw) > 4<<20 {
-		return SharePayload{}, fmt.Errorf("share: decoded PAYLOAD is too large")
+		return SharePayload{}, common.Diagnosticf("share.payload_large", "share: decoded PAYLOAD is too large")
 	}
 	var manifest shareManifest
 	if err := cbor.Unmarshal(raw, &manifest); err != nil {
-		return SharePayload{}, fmt.Errorf("share: decode CBOR PAYLOAD: %w", err)
+		return SharePayload{}, common.Diagnosticf("share.cbor_decode", "share: decode CBOR PAYLOAD: %w", err)
 	}
 	if manifest.Version != shareManifestVersion {
-		return SharePayload{}, fmt.Errorf("share: unsupported PAYLOAD version %d", manifest.Version)
+		return SharePayload{}, common.Diagnosticf("share.unsupported_version", "share: unsupported PAYLOAD version %d", manifest.Version)
 	}
 	if len(manifest.Entries) == 0 {
-		return SharePayload{}, fmt.Errorf("share: PAYLOAD contains no entries")
+		return SharePayload{}, common.Diagnosticf("share.empty", "share: PAYLOAD contains no entries")
 	}
 	if len(manifest.Entries) > maxShareEntries {
-		return SharePayload{}, fmt.Errorf("share: PAYLOAD contains too many entries")
+		return SharePayload{}, common.Diagnosticf("share.too_many_entries", "share: PAYLOAD contains too many entries")
 	}
 
 	payload := SharePayload{}
@@ -149,21 +148,21 @@ func decodeSharePayload(token string) (SharePayload, error) {
 	for i, me := range manifest.Entries {
 		kind, ok := decodeKind(me.Kind)
 		if !ok {
-			return SharePayload{}, fmt.Errorf("share: entry %d has an invalid kind", i)
+			return SharePayload{}, common.Diagnosticf("share.entry_kind", "share: entry %d has an invalid kind", i)
 		}
 		name := strings.TrimSpace(me.Name)
 		if !validShareEntryName(name) {
-			return SharePayload{}, fmt.Errorf("share: entry %d has an invalid name", i)
+			return SharePayload{}, common.Diagnosticf("share.entry_name", "share: entry %d has an invalid name", i)
 		}
 		key := string(kind) + "\x00" + name
 		if seen[key] {
-			return SharePayload{}, fmt.Errorf("share: duplicate entry %q (%s)", name, kind)
+			return SharePayload{}, common.Diagnosticf("share.entry_duplicate", "share: duplicate entry %q (%s)", name, kind)
 		}
 		seen[key] = true
 
 		source := strings.TrimSpace(me.Source)
 		if source == "" {
-			return SharePayload{}, fmt.Errorf("share: entry %q has an empty source", name)
+			return SharePayload{}, common.Diagnosticf("share.entry_empty_source", "share: entry %q has an empty source", name)
 		}
 		payload.Entries = append(payload.Entries, ShareEntry{Name: name, Kind: kind, Source: source})
 	}

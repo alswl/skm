@@ -360,23 +360,23 @@ func (m *model) handleMachineKey(msg tea.KeyMsg) tea.Cmd {
 func (m model) machineView() string {
 	var body strings.Builder
 	if m.machine.tagEditing {
-		fmt.Fprintf(&body, "Tag (prefix - to remove): %s\n", m.machine.tagInput)
+		fmt.Fprintf(&body, m.translation.Text("Tag (prefix - to remove): %s\n"), m.machine.tagInput)
 	}
 	if m.machine.filterEditing {
-		fmt.Fprintf(&body, "Filter tag (empty clears): %s\n", m.machine.filterInput)
+		fmt.Fprintf(&body, m.translation.Text("Filter tag (empty clears): %s\n"), m.machine.filterInput)
 	}
 	if m.machine.pathEditing != "" {
-		label := "Local directory path · " + m.machine.pathDirectory
+		label := m.translation.Text("Local directory path · ") + m.machine.pathDirectory
 		if m.machine.pathEditing == "discover" {
-			label = "Search for Git directories under"
+			label = m.translation.Text("Search for Git directories under")
 		}
 		fmt.Fprintf(&body, "%s: %s\n", label, m.machine.pathInput)
 	}
 	if m.machine.loadingList {
-		body.WriteString("Loading directories…\n")
+		body.WriteString(m.translation.Text("Loading directories…\n"))
 	} else {
 		if m.machine.filter != "" {
-			fmt.Fprintf(&body, "Tag: %s\n", m.machine.filter)
+			fmt.Fprintf(&body, m.translation.Text("Tag: %s\n"), m.machine.filter)
 		}
 		count := len(m.machine.directories) + 1
 		shown := 5
@@ -399,36 +399,36 @@ func (m model) machineView() string {
 				}
 			}
 			if i == 0 {
-				fmt.Fprintf(&body, "%suser\n", marker)
+				fmt.Fprintf(&body, "%s%s\n", marker, m.translation.Text("user"))
 				continue
 			}
 			d := m.machine.directories[i-1]
 			fmt.Fprintf(&body, "%s%s  %s\n", marker, d.ID, strings.Join(d.Tags, ", "))
 		}
 		if count > shown {
-			fmt.Fprintf(&body, "  … %d scopes total\n", count)
+			fmt.Fprintf(&body, m.translation.Text("  … %d scopes total\n"), count)
 		}
 		body.WriteString("\n")
 		scope := m.machineScope()
 		if scope == "" {
-			scope = "user"
+			scope = m.translation.Text("user")
 		}
-		fmt.Fprintf(&body, "Scan results · %s\n", scope)
+		fmt.Fprintf(&body, m.translation.Text("Scan results · %s\n"), scope)
 		if m.machine.installApplying {
-			body.WriteString("Applying installation…\n")
+			body.WriteString(m.translation.Text("Applying installation…\n"))
 		} else if m.machine.scanning {
-			body.WriteString("Scanning…\n")
+			body.WriteString(m.translation.Text("Scanning…\n"))
 		} else if m.machine.err != nil {
 			if m.machine.cursor > 0 && m.machine.directories[m.machine.cursor-1].Path == "" {
-				fmt.Fprintf(&body, "Missing local path · %s  [p/enter] set path\n", scope)
+				fmt.Fprintf(&body, m.translation.Text("Missing local path · %s  [p/enter] set path\n"), scope)
 			} else {
-				fmt.Fprintf(&body, "Error: %s\n[r] retry current scope\n", m.machine.err)
+				fmt.Fprintf(&body, m.translation.Text("Error: %s\n[r] retry current scope\n"), m.translation.Error(m.machine.err))
 			}
 			if m.machine.retryPreview != nil {
-				body.WriteString("Press v to preview again\n")
+				body.WriteString(m.translation.Text("Press v to preview again\n"))
 			}
 		} else if len(m.machine.items) == 0 {
-			body.WriteString("No skills found\n")
+			body.WriteString(m.translation.Text("No skills found\n"))
 		} else {
 			shownRows := maxInt(1, m.height-6-(strings.Count(body.String(), "\n")))
 			start := maxInt(0, m.machine.resultCursor-shownRows+1)
@@ -436,7 +436,7 @@ func (m model) machineView() string {
 				item := m.machine.items[i]
 				declared := ""
 				if item.Skill != "" && !item.Declared {
-					declared = " (undeclared)"
+					declared = m.translation.Text(" (undeclared)")
 				}
 				label := item.Skill
 				if label == "" {
@@ -446,12 +446,12 @@ func (m model) machineView() string {
 				if m.machine.resultFocused && i == m.machine.resultCursor {
 					marker = "› "
 				}
-				fmt.Fprintf(&body, "%s%s  %s%s  %s\n", marker, item.Target, item.Status, declared, label)
+				fmt.Fprintf(&body, "%s%s  %s%s  %s\n", marker, item.Target, m.translation.Text(item.Status), declared, label)
 			}
 		}
 	}
 	if m.machine.loadingList && m.machine.err != nil {
-		fmt.Fprintf(&body, "Error: %s\n", m.machine.err)
+		fmt.Fprintf(&body, m.translation.Text("Error: %s\n"), m.translation.Error(m.machine.err))
 	}
 	if m.machine.result != "" {
 		fmt.Fprintf(&body, "\n%s\n", m.machine.result)
@@ -484,7 +484,7 @@ func (m *model) openMachineBatchTag() {
 		m.setStatus("no directories to tag")
 		return
 	}
-	m.picker = &pages.Picker{Title: "select directories to tag", Hint: "space select  enter next  esc cancel", Items: items, OnConfirm: func(selected []pages.PickerItem) {
+	m.picker = &pages.Picker{Title: m.translation.Text("select directories to tag"), Hint: "space select  enter next  esc cancel", Items: items, OnConfirm: func(selected []pages.PickerItem) {
 		if len(selected) == 0 {
 			m.setStatus("no directories selected")
 			return
@@ -502,7 +502,7 @@ func (m *model) acceptMachineTagDone(msg machineTagDoneMsg) tea.Cmd {
 	if msg.err != nil {
 		if m.machine.tagReturn != nil {
 			m.machine.tagEditing = true
-			m.setStatus(msg.err.Error())
+			m.setStatus(m.translation.Error(msg.err))
 		} else {
 			m.machine.err = msg.err
 		}
@@ -530,7 +530,7 @@ func (m *model) openMachineCapturePicker() {
 		return
 	}
 	scope := m.machineScope()
-	m.picker = &pages.Picker{Title: "capture installation", Hint: "enter select  esc cancel", Single: true, Items: options, OnConfirm: func(selected []pages.PickerItem) {
+	m.picker = &pages.Picker{Title: m.translation.Text("capture installation"), Hint: "enter select  esc cancel", Single: true, Items: options, OnConfirm: func(selected []pages.PickerItem) {
 		if len(selected) == 0 || !m.machine.open || scope != m.machineScope() {
 			return
 		}
@@ -561,7 +561,7 @@ func (m *model) acceptMachineCapturePlan(msg machineCapturePlanMsg) {
 		return
 	}
 	plan := *msg.plan
-	m.confirm = &pages.Confirm{Prompt: fmt.Sprintf("Capture %s for %s at %s?", plan.Install.Skill, plan.Target, plan.Path), OnYes: func() {
+	m.confirm = &pages.Confirm{Prompt: m.translation.Format("Capture %s for %s at %s?", plan.Install.Skill, plan.Target, plan.Path), OnYes: func() {
 		if !m.machine.open || msg.sequence != m.machine.sequence || msg.scope != m.machineScope() {
 			return
 		}
@@ -590,24 +590,24 @@ func (m *model) acceptMachineCaptureDone(msg machineCaptureDoneMsg) tea.Cmd {
 
 func (m *model) openDirectoryActions() {
 	items := []pages.PickerItem{
-		{Label: "Filter by tag [f]", Value: "f"},
-		{Label: "Manage Tags [G]", Value: "G"},
-		{Label: "Tag directories [T]", Value: "T"},
-		{Label: "Refresh scan [r]", Value: "r"},
+		{Label: m.translation.Text("Filter by tag [f]"), Value: "f"},
+		{Label: m.translation.Text("Manage Tags [G]"), Value: "G"},
+		{Label: m.translation.Text("Tag directories [T]"), Value: "T"},
+		{Label: m.translation.Text("Refresh scan [r]"), Value: "r"},
 	}
 	if m.machine.cursor > 0 {
-		items = append(items, pages.PickerItem{Label: "Edit tags for selected directory [t]", Value: "t"}, pages.PickerItem{Label: "Set local path [p]", Value: "p"})
+		items = append(items, pages.PickerItem{Label: m.translation.Text("Edit tags for selected directory [t]"), Value: "t"}, pages.PickerItem{Label: m.translation.Text("Set local path [p]"), Value: "p"})
 	}
 	if !m.machine.scanning {
 		if m.machine.err == nil && len(m.machine.items) > 0 {
-			items = append(items, pages.PickerItem{Label: "Capture existing installation [c]", Value: "c"}, pages.PickerItem{Label: "Unlink installation [u]", Value: "u"})
+			items = append(items, pages.PickerItem{Label: m.translation.Text("Capture existing installation [c]"), Value: "c"}, pages.PickerItem{Label: m.translation.Text("Unlink installation [u]"), Value: "u"})
 		}
-		items = append(items, pages.PickerItem{Label: "Restore from declarations [R]", Value: "R"}, pages.PickerItem{Label: "Drop declaration [d]", Value: "d"})
+		items = append(items, pages.PickerItem{Label: m.translation.Text("Restore from declarations [R]"), Value: "R"}, pages.PickerItem{Label: m.translation.Text("Drop declaration [d]"), Value: "d"})
 		if m.machine.retryPreview != nil {
-			items = append(items, pages.PickerItem{Label: "Preview again [v]", Value: "v"})
+			items = append(items, pages.PickerItem{Label: m.translation.Text("Preview again [v]"), Value: "v"})
 		}
 	}
-	m.picker = &pages.Picker{Title: "directory actions", Single: true, Hint: "enter select  esc back", Items: items, OnConfirm: func(selected []pages.PickerItem) {
+	m.picker = &pages.Picker{Title: m.translation.Text("directory actions"), Single: true, Hint: "enter select  esc back", Items: items, OnConfirm: func(selected []pages.PickerItem) {
 		if len(selected) == 0 {
 			return
 		}

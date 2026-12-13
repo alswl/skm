@@ -38,7 +38,7 @@ func (m *model) openMachineUnlinkPicker() {
 		return
 	}
 	scope := m.machineScope()
-	m.picker = &pages.Picker{Title: "unlink installation", Hint: "enter select  esc cancel", Single: true, Items: items, OnConfirm: func(selected []pages.PickerItem) {
+	m.picker = &pages.Picker{Title: m.translation.Text("unlink installation"), Hint: "enter select  esc cancel", Single: true, Items: items, OnConfirm: func(selected []pages.PickerItem) {
 		if len(selected) == 0 || !m.machine.open || scope != m.machineScope() {
 			return
 		}
@@ -69,7 +69,7 @@ func (m *model) acceptMachineUnlinkPlan(msg machineUnlinkPlanMsg) {
 		return
 	}
 	plan := *msg.plan
-	m.confirm = &pages.Confirm{Prompt: unlinkPrompt(plan), OnYes: func() {
+	m.confirm = &pages.Confirm{Prompt: m.unlinkPrompt(plan), OnYes: func() {
 		if !m.machine.open || msg.sequence != m.machine.sequence || msg.scope != m.machineScope() {
 			return
 		}

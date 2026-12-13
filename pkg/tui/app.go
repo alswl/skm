@@ -14,6 +14,7 @@ import (
 	isatty "github.com/mattn/go-isatty"
 
 	"github.com/alswl/skm/skm/pkg/common"
+	"github.com/alswl/skm/skm/pkg/i18n"
 	"github.com/alswl/skm/skm/pkg/jobs"
 	"github.com/alswl/skm/skm/pkg/services"
 	"github.com/alswl/skm/skm/pkg/tui/components"
@@ -25,10 +26,17 @@ import (
 // mutations go through the shared services layer. A cancelled context stops
 // the program (go-tui-guides.md: tea.WithContext).
 func Run(ctx context.Context, svc *services.Services) error {
+	return RunLocalized(ctx, svc, i18n.Translator{})
+}
+
+// RunLocalized starts the UI with an immutable startup language.
+func RunLocalized(ctx context.Context, svc *services.Services, tr i18n.Translator) error {
 	if !isTerminal() {
 		return fmt.Errorf("tui: requires an interactive terminal; use a subcommand (e.g. skm list --json) for scriptable output")
 	}
-	p := tea.NewProgram(initialModel(ctx, svc), tea.WithAltScreen(), tea.WithContext(ctx))
+	m := initialModel(ctx, svc)
+	m.translation = tr
+	p := tea.NewProgram(m, tea.WithAltScreen(), tea.WithContext(ctx))
 	if _, err := p.Run(); err != nil {
 		return fmt.Errorf("tui: %w", err)
 	}
@@ -51,6 +59,7 @@ func isTerminalFile(f *os.File) bool {
 // model is the top-level Bubble Tea model: a paged list on the left and a
 // detail pane on the right (tui-contract.md).
 type model struct {
+	translation      i18n.Translator
 	ctx              context.Context
 	svc              *services.Services
 	queue            *jobs.Queue
@@ -215,7 +224,7 @@ const statusAutoHide = 3 * time.Second
 // records when the message was set so the recurring statusTick can auto-hide
 // it after statusAutoHide.
 func (m *model) setStatus(s string) {
-	m.status = s
+	m.status = m.translation.Text(s)
 	m.statusSetAt = time.Now()
 }
 
@@ -416,7 +425,7 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.refreshDetail() // the entry may have moved/installed; show the new state
 		}
 		if msg.reason == scanManual {
-			m.setStatus(fmt.Sprintf("refreshed: %d entries", len(msg.entries)))
+			m.setStatus(m.translation.Format("refreshed: %d entries", len(msg.entries)))
 		}
 		// No listener is armed here: Init started the one persistent
 		// job-result listener, and jobDoneMsg re-arms it (see
@@ -497,7 +506,7 @@ func (m *model) installSelected() {
 	}
 	entry := m.filtered[m.cursor]
 	if entry.Status != common.StatusActive {
-		m.setStatus(fmt.Sprintf("%s is %s; only active entries can be installed", entry.Name, entry.Status))
+		m.setStatus(m.translation.Format("%s is %s; only active entries can be installed", entry.Name, m.translation.Text(string(entry.Status))))
 		return
 	}
 	if entry.Kind == common.KindSkill {
@@ -512,7 +521,7 @@ func (m *model) installSelected() {
 func (m *model) openInstallsPicker(entry *common.Entry) {
 	cells := m.installs.forEntry(entry.Path)
 	if len(cells) == 0 {
-		m.setStatus(fmt.Sprintf("%s: no targets accept a %s", entry.Name, entry.Kind))
+		m.setStatus(m.translation.Format("%s: no targets accept a %s", entry.Name, m.translation.Text(string(entry.Kind))))
 		return
 	}
 	items := make([]pages.PickerItem, len(cells))
@@ -520,7 +529,7 @@ func (m *model) openInstallsPicker(entry *common.Entry) {
 		// Mark repairable states so a conflict/dangling row does not read as a
 		// plain absent one: checking it installs (force) over the blockage,
 		// unchecking a conflict removes the foreign object (see below).
-		label := fmt.Sprintf("%s (%s)", c.name, c.state)
+		label := fmt.Sprintf("%s (%s)", c.name, m.translation.Text(string(c.state)))
 		if c.state == common.InstallConflict || c.state == common.InstallDangling {
 			label = "⚠ " + label
 		}
@@ -534,7 +543,7 @@ func (m *model) openInstallsPicker(entry *common.Entry) {
 	name := entry.Name
 	ref := m.svc.Repo.RelPath(entry.Path)
 	m.picker = &pages.Picker{
-		Title: "User Installs · " + name,
+		Title: m.translation.Text("User Installs · ") + name,
 		Hint:  "[space] cycle state  [enter] apply  [esc/q] cancel",
 		Items: items,
 		OnConfirm: func(sel []pages.PickerItem) {
@@ -612,7 +621,7 @@ func (m *model) runInstallChanges(ref, name string, installTargets, uninstallTar
 				if err != nil {
 					return nil, err
 				}
-				messages = append(messages, installStatusMessage("uninstall", name, result))
+				messages = append(messages, localizedInstallStatusMessage("uninstall", name, result, m.translation))
 			}
 			if len(removeTargets) > 0 {
 				result, err := m.svc.RemoveForeign(ctx, ref, removeTargets)
@@ -625,14 +634,14 @@ func (m *model) runInstallChanges(ref, name string, installTargets, uninstallTar
 						removed++
 					}
 				}
-				messages = append(messages, fmt.Sprintf("removed %d foreign object(s) for %s", removed, name))
+				messages = append(messages, m.translation.Format("removed %d foreign object(s) for %s", removed, name))
 			}
 			if len(installTargets) > 0 {
 				result, err := m.svc.Install(ctx, ref, services.InstallOptions{Targets: installTargets, Force: force})
 				if err != nil {
 					return nil, err
 				}
-				messages = append(messages, installStatusMessage("install", name, result))
+				messages = append(messages, localizedInstallStatusMessage("install", name, result, m.translation))
 			}
 			return strings.Join(messages, "; "), nil
 		}
@@ -664,7 +673,7 @@ func (m *model) runInstall(action, name string, targets []string) {
 			if err != nil {
 				return nil, err
 			}
-			return installStatusMessage(action, name, result), nil
+			return localizedInstallStatusMessage(action, name, result, m.translation), nil
 		}
 	}
 	if action == "install" {
@@ -675,6 +684,10 @@ func (m *model) runInstall(action, name string, targets []string) {
 }
 
 func installStatusMessage(action, name string, result *services.InstallResult) string {
+	return localizedInstallStatusMessage(action, name, result, i18n.Translator{})
+}
+
+func localizedInstallStatusMessage(action, name string, result *services.InstallResult, tr i18n.Translator) string {
 	changed := 0
 	for _, report := range result.Results {
 		if report.Changed {
@@ -683,11 +696,11 @@ func installStatusMessage(action, name string, result *services.InstallResult) s
 	}
 	unchanged := len(result.Results) - changed
 	if changed == 0 {
-		return fmt.Sprintf("%s %s: no managed installs changed", action, name)
+		return tr.Format("%s %s: no managed installs changed", tr.Text(action), name)
 	}
-	message := fmt.Sprintf("%sed %s across %d target(s)", action, name, changed)
+	message := tr.Format("%sed %s across %d target(s)", tr.Text(action), name, changed)
 	if unchanged > 0 {
-		message += fmt.Sprintf("; %d unchanged", unchanged)
+		message += tr.Format("; %d unchanged", unchanged)
 	}
 	return message
 }

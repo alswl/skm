@@ -5,7 +5,6 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
-	"fmt"
 	"os"
 	"path/filepath"
 
@@ -64,7 +63,7 @@ func (s *Services) PlanMachineCapture(directory, target, path string) (*MachineC
 			continue
 		}
 		if item.Status != "installed" || item.Skill == "" {
-			return nil, fmt.Errorf("selected installation is not a matching library link")
+			return nil, common.Diagnosticf("capture.link_mismatch", "selected installation is not a matching library link")
 		}
 		scope := common.InstallationScope{Kind: "directory", Name: directory}
 		if directory == "" {
@@ -79,7 +78,7 @@ func (s *Services) PlanMachineCapture(directory, target, path string) (*MachineC
 		}
 		before, err := os.Lstat(absolute)
 		if err != nil || before.Mode()&os.ModeSymlink == 0 {
-			return nil, fmt.Errorf("selected link changed during preview")
+			return nil, common.Diagnosticf("machine.unlink.changed", "selected link changed during preview")
 		}
 		plan.Link, err = os.Readlink(absolute)
 		if err != nil {
@@ -87,7 +86,7 @@ func (s *Services) PlanMachineCapture(directory, target, path string) (*MachineC
 		}
 		entry, err := s.ResolveEntry(item.Skill)
 		if err != nil || entry == nil {
-			return nil, fmt.Errorf("cannot resolve skill %q", item.Skill)
+			return nil, common.Diagnosticf("capture.unresolved", "cannot resolve skill %q", item.Skill)
 		}
 		plan.Content, err = dal.DirHash(entry.Path, nil)
 		if err != nil {
@@ -95,15 +94,15 @@ func (s *Services) PlanMachineCapture(directory, target, path string) (*MachineC
 		}
 		linkTarget, err := filepath.EvalSymlinks(absolute)
 		if err != nil {
-			return nil, fmt.Errorf("inspect selected link: %w", err)
+			return nil, common.Diagnosticf("capture.link", "inspect selected link: %w", err)
 		}
 		source, err := filepath.EvalSymlinks(entry.Path)
 		if err != nil {
-			return nil, fmt.Errorf("inspect selected skill: %w", err)
+			return nil, common.Diagnosticf("capture.skill", "inspect selected skill: %w", err)
 		}
 		after, err := os.Lstat(absolute)
 		if err != nil || !os.SameFile(before, after) || linkTarget != source {
-			return nil, fmt.Errorf("selected link changed during preview")
+			return nil, common.Diagnosticf("machine.unlink.changed", "selected link changed during preview")
 		}
 		manifest, _, err := s.machineFiles()
 		if err != nil {
@@ -127,7 +126,7 @@ func (s *Services) PlanMachineCapture(directory, target, path string) (*MachineC
 		plan.Digest = hex.EncodeToString(sum[:])
 		return plan, nil
 	}
-	return nil, fmt.Errorf("installation %q not found in target %q", path, target)
+	return nil, common.Diagnosticf("capture.missing", "installation %q not found in target %q", path, target)
 }
 
 // ApplyMachineCapture rechecks the selected link and adds its declaration.
@@ -142,7 +141,7 @@ func (s *Services) ApplyMachineCapture(ctx context.Context, plan MachineCaptureP
 		return err
 	}
 	if plan.Version != 1 || current.Digest != plan.Digest || current.Install != plan.Install {
-		return fmt.Errorf("capture plan is stale; create a new preview")
+		return common.Diagnosticf("machine.capture.stale", "capture plan is stale; create a new preview")
 	}
 	manifest, _, err := s.machineFiles()
 	if err != nil {

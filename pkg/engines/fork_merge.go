@@ -3,7 +3,6 @@ package engines
 import (
 	"bytes"
 	"context"
-	"fmt"
 	"io/fs"
 	"os"
 	"os/exec"
@@ -51,7 +50,7 @@ func (m *ForkMerge) Cleanup() {
 // treats identical changes on both sides as agreement.
 func (r *Repository) MergeFork(ctx context.Context, upstream, fork, fetched string, timeout time.Duration) (*ForkMerge, error) {
 	if _, err := exec.LookPath("git"); err != nil {
-		return nil, fmt.Errorf("updating a fork needs \"git\" in PATH (it provides the three-way merge)")
+		return nil, common.Diagnosticf("fork.need_git", "updating a fork needs \"git\" in PATH (it provides the three-way merge)")
 	}
 	newUp, err := r.stageCopy(fetched)
 	if err != nil {
@@ -105,7 +104,7 @@ func mergeFile(ctx context.Context, rel, base, mine, theirs, out string, timeout
 	}
 	for _, p := range []string{base, mine, theirs} {
 		if fi, err := os.Lstat(p); err != nil || !fi.Mode().IsRegular() {
-			return fmt.Errorf("conflict in %s: the fork and the new upstream both changed it", rel)
+			return common.Diagnosticf("fork.conflict", "conflict in %s: the fork and the new upstream both changed it", rel)
 		}
 	}
 	cctx, cancel := context.WithTimeout(ctx, timeout)
@@ -115,13 +114,13 @@ func mergeFile(ctx context.Context, rel, base, mine, theirs, out string, timeout
 	cmd.Stdout, cmd.Stderr = &merged, &stderr
 	err := cmd.Run()
 	if cctx.Err() == context.DeadlineExceeded {
-		return fmt.Errorf("merging %s timed out after %s", rel, timeout)
+		return common.Diagnosticf("fork.merge_timeout", "merging %s timed out after %s", rel, timeout)
 	}
 	if err != nil {
 		if msg := bytes.TrimSpace(stderr.Bytes()); len(msg) > 0 {
-			return fmt.Errorf("cannot merge %s: %s", rel, msg)
+			return common.Diagnosticf("fork.merge_failed", "cannot merge %s: %s", rel, msg)
 		}
-		return fmt.Errorf("conflict in %s: the fork and the new upstream changed the same lines", rel)
+		return common.Diagnosticf("fork.line_conflict", "conflict in %s: the fork and the new upstream changed the same lines", rel)
 	}
 	fi, err := os.Stat(mine)
 	if err != nil {

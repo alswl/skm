@@ -57,7 +57,7 @@ be piped in. Blank lines and lines starting with # are skipped.`,
 		for _, source := range sources {
 			result, err := importOne(cmd, svc, source)
 			if err != nil {
-				failure = fmt.Errorf("%s: %w", source, err)
+				failure = common.Diagnosticf("import.source_error", "%s: %w", source, err)
 				break
 			}
 			results = append(results, result)
@@ -84,7 +84,7 @@ func importOne(cmd *cobra.Command, svc *services.Services, source string) (*serv
 }
 
 func printImported(cmd *cobra.Command, r *services.ImportResult) {
-	fmt.Fprintf(cmd.OutOrStdout(), "imported %s (%s) via %s -> %s\n", r.Name, r.Type, r.Provider, r.Path)
+	fmt.Fprintf(cmd.OutOrStdout(), startupTranslation.Text("imported %s (%s) via %s -> %s\n"), r.Name, startupTranslation.Text(string(r.Type)), r.Provider, r.Path)
 }
 
 // readSourceList reads newline-separated sources, skipping blanks and #
@@ -106,10 +106,10 @@ func readSourceList(in io.Reader) ([]string, error) {
 		sources = append(sources, line)
 	}
 	if err := scanner.Err(); err != nil {
-		return nil, common.WithExitCode(fmt.Errorf("import -: reading stdin: %w", err), common.ExitError)
+		return nil, common.WithExitCode(common.Diagnosticf("import.stdin", "import -: reading stdin: %w", err), common.ExitError)
 	}
 	if len(sources) == 0 {
-		return nil, common.WithExitCode(fmt.Errorf("import -: stdin contained no sources"), common.ExitError)
+		return nil, common.WithExitCode(common.Diagnosticf("import.stdin_empty", "import -: stdin contained no sources"), common.ExitError)
 	}
 	return sources, nil
 }

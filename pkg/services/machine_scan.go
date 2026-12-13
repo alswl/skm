@@ -2,7 +2,6 @@ package services
 
 import (
 	"encoding/hex"
-	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -31,17 +30,17 @@ func (s *Services) ScanMachineDirectory(id string) ([]common.InstallationObserva
 		}
 	}
 	if !found {
-		return nil, fmt.Errorf("unknown directory %q", id)
+		return nil, common.Diagnosticf("machine.directory.unknown", "unknown directory %q", id)
 	}
 	if root == "" {
-		return nil, fmt.Errorf("directory %q has no local path", id)
+		return nil, common.Diagnosticf("machine.directory.no_path", "directory %q has no local path", id)
 	}
 	info, err := os.Stat(root)
 	if err != nil {
-		return nil, fmt.Errorf("directory %q: %w", id, err)
+		return nil, common.Diagnosticf("directory.scan_error", "directory %q: %w", id, err)
 	}
 	if !info.IsDir() {
-		return nil, fmt.Errorf("directory %q path is not a directory", id)
+		return nil, common.Diagnosticf("directory.path_type", "directory %q path is not a directory", id)
 	}
 	return s.scanMachinePath(id, root, true)
 }
@@ -58,11 +57,11 @@ func (s *Services) ScanMachinePath(path string) ([]common.InstallationObservatio
 	}
 	output, err := exec.Command("git", "-C", root, "rev-parse", "--show-toplevel").Output()
 	if err != nil {
-		return nil, fmt.Errorf("inspect Git directory %q: %w", path, err)
+		return nil, common.Diagnosticf("directory.inspect_git", "inspect Git directory %q: %w", path, err)
 	}
 	gitRoot, err := filepath.EvalSymlinks(strings.TrimSpace(string(output)))
 	if err != nil || gitRoot != root {
-		return nil, fmt.Errorf("directory %q is not a Git root", path)
+		return nil, common.Diagnosticf("directory.git_root", "directory %q is not a Git root", path)
 	}
 	return s.scanMachinePath("", root, false)
 }
@@ -89,7 +88,7 @@ func (s *Services) ScanMachineAll() ([]common.InstallationObservation, error) {
 		}
 		items, err := s.ScanMachineDirectory(directory.ID)
 		if err != nil {
-			result = append(result, common.InstallationObservation{Scope: "directory", Directory: directory.ID, Path: directory.Path, Status: "error", Error: err.Error()})
+			result = append(result, common.InstallationObservation{Scope: "directory", Directory: directory.ID, Path: directory.Path, Status: "error", Error: err.Error(), Diagnostic: err})
 			continue
 		}
 		result = append(result, items...)
@@ -105,7 +104,7 @@ func (s *Services) FilterMachineSkill(items []common.InstallationObservation, sk
 		return nil, err
 	}
 	if entry == nil || entry.Kind != common.KindSkill {
-		return nil, fmt.Errorf("skill %q not found", skill)
+		return nil, common.Diagnosticf("machine.skill.not_found", "skill %q not found", skill)
 	}
 	ref := s.MachineSkillReference(entry)
 	filtered := make([]common.InstallationObservation, 0, len(items))
@@ -165,7 +164,7 @@ func (s *Services) scanMachineTargets(id string, user bool, targets []installer.
 			continue
 		}
 		if err != nil {
-			result = append(result, common.InstallationObservation{Scope: scope, Directory: id, Target: target.Name, Path: target.Path, Status: "error", Error: err.Error()})
+			result = append(result, common.InstallationObservation{Scope: scope, Directory: id, Target: target.Name, Path: target.Path, Status: "error", Error: err.Error(), Diagnostic: err})
 			continue
 		}
 		for _, entry := range entries {
@@ -178,7 +177,7 @@ func (s *Services) scanMachineTargets(id string, user bool, targets []installer.
 						if _, err := os.Lstat(retained); os.IsNotExist(err) {
 							retained = path
 						} else if err != nil {
-							result = append(result, common.InstallationObservation{Scope: scope, Directory: id, Target: target.Name, Path: path, Status: "error", Error: err.Error()})
+							result = append(result, common.InstallationObservation{Scope: scope, Directory: id, Target: target.Name, Path: path, Status: "error", Error: err.Error(), Diagnostic: err})
 							continue
 						}
 						result = append(result, common.InstallationObservation{Scope: scope, Directory: id, Target: target.Name, Path: retained, Status: "recovery", Error: "interrupted link removal; inspect retained object"})
@@ -196,7 +195,7 @@ func (s *Services) scanMachineTargets(id string, user bool, targets []installer.
 			if slot.Status == "missing" {
 				slot.Status, slot.Error = "error", "slot disappeared during scan"
 			}
-			item := common.InstallationObservation{Scope: scope, Directory: id, Target: target.Name, Path: path, Status: slot.Status, Skill: slot.Skill, Error: slot.Error}
+			item := common.InstallationObservation{Scope: scope, Directory: id, Target: target.Name, Path: path, Status: slot.Status, Skill: slot.Skill, Error: slot.Error, Diagnostic: slot.Diagnostic}
 			if item.Skill != "" {
 				if user {
 					item.Declared = machineUserCovered(doc, item.Target, item.Skill)

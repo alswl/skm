@@ -2,7 +2,6 @@ package tui
 
 import (
 	"context"
-	"fmt"
 	"path"
 	"strings"
 
@@ -93,10 +92,10 @@ func (m *model) openProviderPicker(addr string) {
 	if p := m.svc.Registry.Match(addr); p != nil {
 		detected = p.ID()
 	}
-	items := []pages.PickerItem{{Label: "auto (local first, else match by order)", Value: ""}}
+	items := []pages.PickerItem{{Label: m.translation.Text("auto (local first, else match by order)"), Value: ""}}
 	cursor := 0
 	for _, p := range m.svc.Registry.Providers() {
-		label := p.ID() + " — " + p.Label()
+		label := p.ID() + " — " + m.translation.Text(p.Label())
 		if p.ID() == detected {
 			label += "  · detected from the address"
 			cursor = len(items)
@@ -137,7 +136,7 @@ func inferKind(addr string) string {
 // or an explicit skill/command hint (FR-037).
 func (m *model) openKindPicker(addr, provider string) {
 	items := []pages.PickerItem{
-		{Label: "auto (detect from marker)", Value: "auto"},
+		{Label: m.translation.Text("auto (detect from marker)"), Value: "auto"},
 		{Label: "skill", Value: "skill"},
 		{Label: "command", Value: "command"},
 	}
@@ -179,11 +178,11 @@ func (m *model) runImport(addr, provider, kind string) {
 				return nil, err
 			}
 			return selectionJobResult{
-				status: fmt.Sprintf("imported %s (%s) via %s", result.Name, result.Type, result.Provider),
+				status: m.translation.Format("imported %s (%s) via %s", result.Name, m.translation.Text(string(result.Type)), result.Provider),
 				path:   m.svc.Repo.RelPath(result.Path),
 				reveal: true,
 			}, nil
 		}
 	}
-	m.submitJobForce("import "+addr, attempt(false), attempt(true))
+	m.submitJobForce(m.translation.Text("import")+" "+addr, attempt(false), attempt(true))
 }

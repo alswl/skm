@@ -288,3 +288,20 @@ make build && make test && make lint
 ## License
 
 MIT © Jingchao —— 详见 [LICENSE](LICENSE)。
+
+### 界面语言
+
+SKM 在启动时为 CLI 和 TUI 选择一种语言。它按顺序使用
+`LC_ALL`、`LC_MESSAGES`、`LANG` 中首个非空值。
+`zh_CN.UTF-8`、`zh_SG.UTF-8`、`zh-Hans` 等简体中文环境使用简体中文，
+其他语言环境使用英语。
+
+在 `$XDG_CONFIG_HOME/skm/config.yaml`（通常为 `~/.config/skm/config.yaml`）
+中加入 `language: zh-CN` 或 `language: en`，即可持久指定界面语言。
+若使用 `--config DIR`，请编辑 `DIR/config.yaml`。删除该字段或将其设为空字符串
+可恢复跟随系统。无法识别的值也会跟随系统。更改在下次调用 CLI 或重新进入
+TUI 时生效，已经运行的 TUI 会保留启动时的语言。
+
+缺少译文时使用英语。命令、参数、补全协议和机器报告沿用现有接口。
+新增翻译时，在 `pkg/i18n` 更新消息目录并保留格式参数和诊断键，
+运行 `go test ./pkg/i18n` 及 CLI/TUI 测试，按显示单元格检查双语终端布局。

@@ -2,7 +2,6 @@ package tui
 
 import (
 	"context"
-	"fmt"
 
 	"github.com/alswl/skm/skm/pkg/common"
 )
@@ -17,7 +16,7 @@ func (m *model) claimAndRepairSelected() {
 	}
 	entry := m.filtered[m.cursor]
 	if entry.Kind != common.KindSkill || (entry.Status != common.StatusError && entry.Status != common.StatusNonStandard) {
-		m.setStatus(fmt.Sprintf("%s cannot be claimed", entry.Name))
+		m.setStatus(m.translation.Format("%s cannot be claimed", entry.Name))
 		return
 	}
 	name, path := entry.Name, entry.Path
@@ -26,6 +25,6 @@ func (m *model) claimAndRepairSelected() {
 		if err != nil {
 			return nil, err
 		}
-		return fmt.Sprintf("claimed %s → %s", res.Name, res.Path), nil
+		return m.translation.Format("claimed %s → %s", res.Name, res.Path), nil
 	})
 }

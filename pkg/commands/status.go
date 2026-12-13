@@ -35,18 +35,18 @@ var statusCmd = &cobra.Command{
 		}
 		entry, err := svc.ResolveEntry(args[0])
 		if err != nil {
-			return fmt.Errorf("status: %w", err)
+			return common.Diagnosticf("repo.status_lookup", "status: %w", err)
 		}
 		if entry == nil {
-			return common.WithExitCode(fmt.Errorf("status: entry %q not found", args[0]), common.ExitObject)
+			return common.WithExitCode(common.Diagnosticf("repo.status_missing", "status: entry %q not found", args[0]), common.ExitObject)
 		}
 		rep := buildStatusReport(svc, entry)
 		if flagJSON {
 			return printJSON(cmd, rep)
 		}
-		fmt.Fprintf(cmd.OutOrStdout(), "%s: %s (installed=%v link_healthy=%v)\n", rep.Status, rep.Path, rep.Installed, rep.LinkHealthy)
+		fmt.Fprintf(cmd.OutOrStdout(), startupTranslation.Text("%s: %s (installed=%v link_healthy=%v)\n"), startupTranslation.Text(string(rep.Status)), rep.Path, rep.Installed, rep.LinkHealthy)
 		if len(rep.DanglingTargets) > 0 {
-			fmt.Fprintf(cmd.OutOrStdout(), "dangling targets: %v\n", rep.DanglingTargets)
+			fmt.Fprintf(cmd.OutOrStdout(), startupTranslation.Text("dangling targets: %v\n"), rep.DanglingTargets)
 		}
 		return nil
 	},

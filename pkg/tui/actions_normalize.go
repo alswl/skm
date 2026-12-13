@@ -2,7 +2,6 @@ package tui
 
 import (
 	"context"
-	"fmt"
 
 	"github.com/alswl/skm/skm/pkg/common"
 	"github.com/alswl/skm/skm/pkg/engines"
@@ -19,7 +18,7 @@ func (m *model) normalizeSelected() {
 	}
 	entry := m.filtered[m.cursor]
 	if entry.Status != common.StatusNonStandard && entry.Status != common.StatusActive {
-		m.setStatus(fmt.Sprintf("%s is %s; only non-standard or active entries can be moved", entry.Name, entry.Status))
+		m.setStatus(m.translation.Format("%s is %s; only non-standard or active entries can be moved", entry.Name, entry.Status))
 		return
 	}
 	m.openNormalizeProviderPicker(entry.Name, m.svc.Repo.RelPath(entry.Path))
@@ -32,8 +31,8 @@ func (m *model) normalizeSelected() {
 // rather than always defaulting to "local".
 func (m *model) openNormalizeProviderPicker(name, ref string) {
 	items := []pages.PickerItem{
-		{Label: "local", Value: "local"},
-		{Label: "self-build", Value: "self-build"},
+		{Label: m.translation.Text("local"), Value: "local"},
+		{Label: m.translation.Text("self-build"), Value: "self-build"},
 	}
 	seen := map[string]bool{"local": true, "self-build": true}
 	for _, t := range m.providerTabs {
@@ -44,7 +43,7 @@ func (m *model) openNormalizeProviderPicker(name, ref string) {
 		items = append(items, pages.PickerItem{Label: t, Value: t})
 	}
 	m.picker = &pages.Picker{
-		Title:  "move " + name + " → provider",
+		Title:  m.translation.Text("move ") + name + " → provider",
 		Hint:   "[j/k] move  [enter] choose  [esc/q] cancel",
 		Single: true,
 		Items:  items,
@@ -67,14 +66,14 @@ func (m *model) confirmNormalize(name, ref, provider string) {
 		return
 	}
 	m.confirm = &pages.Confirm{
-		Prompt: fmt.Sprintf("Move %q to %s?", name, preview.Path),
+		Prompt: m.translation.Format("Move %q to %s?", name, preview.Path),
 		OnYes: func() {
 			m.submitJob("normalize "+name, func(ctx context.Context) (any, error) {
 				res, err := m.svc.Normalize(ctx, ref, provider, engines.LifecycleOptions{})
 				if err != nil {
 					return nil, err
 				}
-				return fmt.Sprintf("moved %s to %s", name, res.Path), nil
+				return m.translation.Format("moved %s to %s", name, res.Path), nil
 			})
 		},
 	}

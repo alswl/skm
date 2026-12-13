@@ -54,17 +54,17 @@ func ValidateTarget(t common.InstallTarget) string {
 func AddTarget(configDir string, t common.InstallTarget) (common.InstallTarget, error) {
 	t = expandTarget(t)
 	if reason := ValidateTarget(t); reason != "" {
-		return common.InstallTarget{}, fmt.Errorf("target add: %s", reason)
+		return common.InstallTarget{}, common.Diagnosticf("target.add_invalid", "target add: %s", reason)
 	}
 	for _, d := range DefaultTargets() {
 		if d.Name == t.Name {
-			return common.InstallTarget{}, fmt.Errorf("target add: %q already exists; use 'skm target update %q' to customize", t.Name, t.Name)
+			return common.InstallTarget{}, common.Diagnosticf("target.add_builtin", "target add: %q already exists; use 'skm target update %q' to customize", t.Name, t.Name)
 		}
 	}
 	targets, _ := loadTargetsRaw(configDir)
 	for _, existing := range targets {
 		if existing.Name == t.Name {
-			return common.InstallTarget{}, fmt.Errorf("target add: %q already exists", t.Name)
+			return common.InstallTarget{}, common.Diagnosticf("target.add_existing", "target add: %q already exists", t.Name)
 		}
 	}
 	targets = append(targets, t)
@@ -88,7 +88,7 @@ func UpdateTarget(configDir, name string, apply func(*common.InstallTarget)) (co
 		apply(&t)
 		t = expandTarget(t)
 		if reason := ValidateTarget(t); reason != "" {
-			return common.InstallTarget{}, fmt.Errorf("target update: %s", reason)
+			return common.InstallTarget{}, common.Diagnosticf("target.update_invalid", "target update: %s", reason)
 		}
 		targets[i] = t
 		if err := writeTargets(configDir, targets); err != nil {
@@ -103,7 +103,7 @@ func UpdateTarget(configDir, name string, apply func(*common.InstallTarget)) (co
 		apply(&d)
 		d = expandTarget(d)
 		if reason := ValidateTarget(d); reason != "" {
-			return common.InstallTarget{}, fmt.Errorf("target update: %s", reason)
+			return common.InstallTarget{}, common.Diagnosticf("target.update_invalid", "target update: %s", reason)
 		}
 		targets = append(targets, d)
 		if err := writeTargets(configDir, targets); err != nil {
@@ -111,7 +111,7 @@ func UpdateTarget(configDir, name string, apply func(*common.InstallTarget)) (co
 		}
 		return d, nil
 	}
-	return common.InstallTarget{}, fmt.Errorf("target update: %q not found", name)
+	return common.InstallTarget{}, common.Diagnosticf("target.update_missing", "target update: %q not found", name)
 }
 
 // RemoveTarget deletes the named target. Assets already installed through it
@@ -135,10 +135,10 @@ func RemoveTarget(configDir, name string) error {
 	if !found {
 		for _, d := range DefaultTargets() {
 			if d.Name == name {
-				return fmt.Errorf("cannot remove built-in target %q; use 'skm target update' to customize", name)
+				return common.Diagnosticf("target.remove_builtin", "cannot remove built-in target %q; use 'skm target update' to customize", name)
 			}
 		}
-		return fmt.Errorf("target remove: %q not found", name)
+		return common.Diagnosticf("target.remove_missing", "target remove: %q not found", name)
 	}
 	return writeTargets(configDir, out)
 }
@@ -157,7 +157,7 @@ func loadTargetsRaw(configDir string) ([]common.InstallTarget, []InvalidTarget) 
 // writeTargets persists target additions and overrides in config.yaml.
 func writeTargets(configDir string, targets []common.InstallTarget) error {
 	if err := os.MkdirAll(configDir, 0o755); err != nil {
-		return fmt.Errorf("write config.yaml: %w", err)
+		return common.Diagnosticf("config.write", "write config.yaml: %w", err)
 	}
 	set, err := loadSettings(configDir)
 	if err != nil {
@@ -166,10 +166,10 @@ func writeTargets(configDir string, targets []common.InstallTarget) error {
 	set.Targets = targets
 	data, err := yaml.Marshal(set)
 	if err != nil {
-		return fmt.Errorf("write config.yaml: %w", err)
+		return common.Diagnosticf("config.write", "write config.yaml: %w", err)
 	}
 	if err := os.WriteFile(filepath.Join(configDir, SettingsFileName), data, 0o644); err != nil {
-		return fmt.Errorf("write config.yaml: %w", err)
+		return common.Diagnosticf("config.write", "write config.yaml: %w", err)
 	}
 	return nil
 }

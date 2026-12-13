@@ -310,3 +310,23 @@ make build && make test && make lint
 ## License
 
 MIT © Jingchao — see [LICENSE](LICENSE).
+
+### Interface language
+
+SKM chooses one language at startup for the CLI and TUI. It checks the first
+nonempty value among `LC_ALL`, `LC_MESSAGES`, and `LANG`. Simplified Chinese
+locales such as `zh_CN.UTF-8`, `zh_SG.UTF-8`, and `zh-Hans` select Simplified
+Chinese. Other locales use English.
+
+To persist an override, add `language: zh-CN` or `language: en` to
+`$XDG_CONFIG_HOME/skm/config.yaml` (normally `~/.config/skm/config.yaml`).
+If you use `--config DIR`, edit `DIR/config.yaml`. Delete the field, or set
+it to an empty string, to follow the system again. An unknown value also
+falls back to the system. The next CLI invocation or TUI restart picks up
+changes. An already-running TUI keeps its startup language.
+
+Missing translations fall back to English. Commands, flags, completion
+protocols, and machine reports use their existing interface. To add a
+translation, update the message catalog in `pkg/i18n`, preserve format
+arguments and diagnostic keys, and run `go test ./pkg/i18n` plus the CLI
+and TUI tests. Verify terminal layouts using display cells for both languages.

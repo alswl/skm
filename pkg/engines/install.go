@@ -1,7 +1,6 @@
 package engines
 
 import (
-	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -22,9 +21,9 @@ func InstallSkill(tx *dal.FileTransaction, entry *common.Entry, target common.In
 func InstallDirectory(tx *dal.FileTransaction, entry *common.Entry, target common.InstallTarget, force bool) (bool, error) {
 	if fi, err := os.Stat(entry.Path); err != nil || !fi.IsDir() {
 		if err == nil {
-			err = fmt.Errorf("entry is not a directory")
+			err = common.Diagnosticf("install.not_directory", "entry is not a directory")
 		}
-		return false, fmt.Errorf("install %q: %w", entry.Name, err)
+		return false, common.Diagnosticf("install.entry", "install %q: %w", entry.Name, err)
 	}
 	linkPath := filepath.Join(target.Path, installSlot(entry))
 	switch StateLink(linkPath, entry.Path) {
@@ -33,7 +32,7 @@ func InstallDirectory(tx *dal.FileTransaction, entry *common.Entry, target commo
 	case common.InstallConflict, common.InstallDangling:
 		if !force {
 			return false, common.WithExitCode(
-				common.WithNeedsForce(fmt.Errorf("install %q into %s: a same-named non-managed object exists; use --force", entry.Name, target.Name)),
+				common.WithNeedsForce(common.Diagnosticf("install.conflict", "install %q into %s: a same-named non-managed object exists; use --force", entry.Name, target.Name)),
 				common.ExitObject)
 		}
 		if err := tx.BackupRemove(linkPath); err != nil {
@@ -41,7 +40,7 @@ func InstallDirectory(tx *dal.FileTransaction, entry *common.Entry, target commo
 		}
 	}
 	if err := os.MkdirAll(target.Path, 0o755); err != nil {
-		return false, fmt.Errorf("install %q: %w", entry.Name, err)
+		return false, common.Diagnosticf("install.entry", "install %q: %w", entry.Name, err)
 	}
 	if err := tx.CreateLink(entry.Path, linkPath); err != nil {
 		return false, err
@@ -79,7 +78,7 @@ func InstallClaudeMarkdown(tx *dal.FileTransaction, entry *common.Entry, target 
 	case common.InstallConflict, common.InstallDangling:
 		if !force {
 			return false, common.WithExitCode(
-				common.WithNeedsForce(fmt.Errorf("install %q into %s: a same-named non-managed object exists; use --force", entry.Name, target.Name)),
+				common.WithNeedsForce(common.Diagnosticf("install.conflict", "install %q into %s: a same-named non-managed object exists; use --force", entry.Name, target.Name)),
 				common.ExitObject)
 		}
 		if err := tx.BackupRemove(linkPath); err != nil {
@@ -87,7 +86,7 @@ func InstallClaudeMarkdown(tx *dal.FileTransaction, entry *common.Entry, target 
 		}
 	}
 	if err := os.MkdirAll(target.Path, 0o755); err != nil {
-		return false, fmt.Errorf("install %q: %w", entry.Name, err)
+		return false, common.Diagnosticf("install.entry", "install %q: %w", entry.Name, err)
 	}
 	if err := tx.CreateLink(entry.MarkerPath(), linkPath); err != nil {
 		return false, err
@@ -111,7 +110,7 @@ func InstallAdapter(tx *dal.FileTransaction, entry *common.Entry, target common.
 		// slot requires --force.
 		if !force && !IsStaleManagedAdapter(adapterDir, entry) {
 			return false, common.WithExitCode(
-				common.WithNeedsForce(fmt.Errorf("install %q into %s: a same-named non-managed object exists; use --force", entry.Name, target.Name)),
+				common.WithNeedsForce(common.Diagnosticf("install.conflict", "install %q into %s: a same-named non-managed object exists; use --force", entry.Name, target.Name)),
 				common.ExitObject)
 		}
 		if err := tx.BackupRemove(adapterDir); err != nil {
@@ -120,7 +119,7 @@ func InstallAdapter(tx *dal.FileTransaction, entry *common.Entry, target common.
 	case common.InstallDangling:
 		if !force {
 			return false, common.WithExitCode(
-				common.WithNeedsForce(fmt.Errorf("install %q into %s: a same-named non-managed object exists; use --force", entry.Name, target.Name)),
+				common.WithNeedsForce(common.Diagnosticf("install.conflict", "install %q into %s: a same-named non-managed object exists; use --force", entry.Name, target.Name)),
 				common.ExitObject)
 		}
 		if err := tx.BackupRemove(adapterDir); err != nil {
@@ -128,7 +127,7 @@ func InstallAdapter(tx *dal.FileTransaction, entry *common.Entry, target common.
 		}
 	}
 	if err := os.MkdirAll(adapterDir, 0o755); err != nil {
-		return false, fmt.Errorf("install %q: %w", entry.Name, err)
+		return false, common.Diagnosticf("install.entry", "install %q: %w", entry.Name, err)
 	}
 	if err := tx.CopyFile(entry.MarkerPath(), filepath.Join(adapterDir, "SKILL.md")); err != nil {
 		return false, err
@@ -143,7 +142,7 @@ func InstallAdapter(tx *dal.FileTransaction, entry *common.Entry, target common.
 		}
 	}
 	if err := os.WriteFile(filepath.Join(adapterDir, dal.AdapterMarker), []byte("skm managed command adapter\n"), 0o644); err != nil {
-		return false, fmt.Errorf("install %q: write adapter marker: %w", entry.Name, err)
+		return false, common.Diagnosticf("install.adapter_marker", "install %q: write adapter marker: %w", entry.Name, err)
 	}
 	return true, nil
 }
@@ -158,7 +157,7 @@ func EntryResources(entry *common.Entry) ([]string, error) {
 	}
 	children, err := os.ReadDir(entry.Path)
 	if err != nil {
-		return nil, fmt.Errorf("list resources for %q: %w", entry.Name, err)
+		return nil, common.Diagnosticf("install.resource_list", "list resources for %q: %w", entry.Name, err)
 	}
 	var out []string
 	for _, c := range children {
@@ -326,7 +325,7 @@ func State(strategy common.InstallStrategy, e *common.Entry, t common.InstallTar
 	case common.StrategyCommandAdapter:
 		return StateAdapter(filepath.Join(t.Path, e.Name), e), nil
 	}
-	return common.InstallAbsent, fmt.Errorf("builtin strategy %q does not support state", strategy)
+	return common.InstallAbsent, common.Diagnosticf("install.strategy_state", "builtin strategy %q does not support state", strategy)
 }
 
 // RemoveForeign removes the non-managed object occupying the entry's slot
@@ -346,7 +345,7 @@ func RemoveForeign(strategy common.InstallStrategy, tx *dal.FileTransaction, e *
 		dest = filepath.Join(t.Path, e.Name)
 		state = StateAdapter(dest, e)
 	default:
-		return false, fmt.Errorf("builtin strategy %q does not support remove_foreign", strategy)
+		return false, common.Diagnosticf("install.strategy_foreign", "builtin strategy %q does not support remove_foreign", strategy)
 	}
 	if state != common.InstallConflict {
 		return false, nil
@@ -403,10 +402,10 @@ func RepairDangling(item DanglingInstall) error {
 		return err
 	}
 	if fi.Mode()&os.ModeSymlink == 0 {
-		return fmt.Errorf("fix: %q is no longer a dangling symlink; refusing to remove it", item.Path)
+		return common.Diagnosticf("install.fix_now_valid_link", "fix: %q is no longer a dangling symlink; refusing to remove it", item.Path)
 	}
 	if _, err := os.Stat(item.Path); err == nil {
-		return fmt.Errorf("fix: %q is no longer dangling; refusing to remove it", item.Path)
+		return common.Diagnosticf("install.fix_now_valid_item", "fix: %q is no longer dangling; refusing to remove it", item.Path)
 	}
 	return os.Remove(item.Path)
 }

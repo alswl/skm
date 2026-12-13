@@ -41,9 +41,9 @@ printed.`,
 		if flagJSON {
 			return printJSON(cmd, map[string]any{"added": info, "success": true})
 		}
-		fmt.Fprintf(cmd.OutOrStdout(), "added %s %s -> %s\n", info.Kind, info.Path, info.Source)
+		fmt.Fprintf(cmd.OutOrStdout(), startupTranslation.Text("added %s %s -> %s\n"), info.Kind, info.Path, info.Source)
 		if info.Target != nil {
-			fmt.Fprintf(cmd.OutOrStdout(), "registered target %s -> %s\n", info.Target.Name, info.Target.Path)
+			fmt.Fprintf(cmd.OutOrStdout(), startupTranslation.Text("registered target %s -> %s\n"), info.Target.Name, info.Target.Path)
 		}
 		if info.Hint != "" {
 			fmt.Fprintf(cmd.OutOrStdout(), "%s\n", info.Hint)
@@ -94,7 +94,7 @@ var pluginRemoveCmd = &cobra.Command{
 		if flagJSON {
 			return printJSON(cmd, map[string]any{"removed": info, "success": true})
 		}
-		fmt.Fprintf(cmd.OutOrStdout(), "removed %s %s\n", info.Kind, info.Path)
+		fmt.Fprintf(cmd.OutOrStdout(), startupTranslation.Text("removed %s %s\n"), info.Kind, info.Path)
 		return nil
 	},
 }

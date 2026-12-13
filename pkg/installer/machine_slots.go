@@ -78,9 +78,10 @@ func InspectMachineSources(sources []MachineSource) (map[string]string, []Machin
 
 // MachineSlot is an observation of a single location, never stored as history.
 type MachineSlot struct {
-	Status string
-	Skill  string
-	Error  string
+	Status     string
+	Skill      string
+	Error      string
+	Diagnostic error
 }
 
 // InspectMachineSlot distinguishes absent, foreign, broken and matching links.
@@ -90,7 +91,7 @@ func InspectMachineSlot(path string, sources map[string]string) MachineSlot {
 		return MachineSlot{Status: "missing"}
 	}
 	if err != nil {
-		return MachineSlot{Status: "error", Error: err.Error()}
+		return MachineSlot{Status: "error", Error: err.Error(), Diagnostic: err}
 	}
 	if info.Mode()&os.ModeSymlink == 0 {
 		return MachineSlot{Status: "external"}
@@ -100,7 +101,7 @@ func InspectMachineSlot(path string, sources map[string]string) MachineSlot {
 		return MachineSlot{Status: "dangling"}
 	}
 	if err != nil {
-		return MachineSlot{Status: "error", Error: err.Error()}
+		return MachineSlot{Status: "error", Error: err.Error(), Diagnostic: err}
 	}
 	if skill := sources[resolved]; skill != "" {
 		return MachineSlot{Status: "installed", Skill: skill}

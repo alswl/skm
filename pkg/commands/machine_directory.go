@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/alswl/skm/skm/pkg/common"
+
 	"github.com/spf13/cobra"
 )
 
@@ -25,9 +27,9 @@ func newMachineDirectoryCommand() *cobra.Command {
 			}
 			for _, item := range items {
 				if item.Error != "" {
-					fmt.Fprintf(cmd.OutOrStdout(), "%s\terror: %s\n", item.Path, item.Error)
+					fmt.Fprintf(cmd.OutOrStdout(), startupTranslation.Text("%s\terror: %s\n"), item.Path, item.Error)
 				} else if item.Registered {
-					fmt.Fprintf(cmd.OutOrStdout(), "%s\tregistered: %s\n", item.Path, item.Directory)
+					fmt.Fprintf(cmd.OutOrStdout(), startupTranslation.Text("%s\tregistered: %s\n"), item.Path, item.Directory)
 				} else {
 					fmt.Fprintln(cmd.OutOrStdout(), item.Path)
 				}
@@ -45,10 +47,10 @@ func newMachineDirectoryCommand() *cobra.Command {
 			for _, arg := range args {
 				id, path, ok := strings.Cut(arg, "=")
 				if !ok || id == "" || path == "" {
-					return fmt.Errorf("invalid directory %q; expected ID=PATH", arg)
+					return common.Diagnosticf("directory.format", "invalid directory %q; expected ID=PATH", arg)
 				}
 				if _, exists := entries[id]; exists {
-					return fmt.Errorf("directory %q specified twice", id)
+					return common.Diagnosticf("directory.repeated", "directory %q specified twice", id)
 				}
 				entries[id] = path
 			}
@@ -62,7 +64,7 @@ func newMachineDirectoryCommand() *cobra.Command {
 			if flagJSON {
 				return printJSON(cmd, map[string]bool{"success": true})
 			}
-			fmt.Fprintf(cmd.OutOrStdout(), "registered %d directories\n", len(entries))
+			fmt.Fprintf(cmd.OutOrStdout(), startupTranslation.Text("registered %d directories\n"), len(entries))
 			return nil
 		},
 	}
@@ -82,7 +84,7 @@ func newMachineDirectoryCommand() *cobra.Command {
 			if flagJSON {
 				return printJSON(cmd, map[string]bool{"success": true})
 			}
-			fmt.Fprintf(cmd.OutOrStdout(), "updated %s\n", args[0])
+			fmt.Fprintf(cmd.OutOrStdout(), startupTranslation.Text("updated %s\n"), args[0])
 			return nil
 		},
 	}
@@ -143,7 +145,7 @@ func newMachineDirectoryCommand() *cobra.Command {
 			if flagJSON {
 				return printJSON(cmd, map[string]bool{"success": true})
 			}
-			fmt.Fprintf(cmd.OutOrStdout(), "updated %d directories\n", len(ids))
+			fmt.Fprintf(cmd.OutOrStdout(), startupTranslation.Text("updated %d directories\n"), len(ids))
 			return nil
 		},
 	}

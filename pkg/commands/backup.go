@@ -29,7 +29,7 @@ var backupCreateCmd = &cobra.Command{
 		if flagJSON {
 			return printJSON(cmd, result)
 		}
-		fmt.Fprintf(cmd.OutOrStdout(), "created backup %s\n", result.Path)
+		fmt.Fprintf(cmd.OutOrStdout(), startupTranslation.Text("created backup %s\n"), result.Path)
 		return nil
 	},
 }
@@ -55,12 +55,12 @@ var backupRestoreCmd = &cobra.Command{
 		} else {
 			for _, item := range result.Items {
 				if item.Reason != "" {
-					fmt.Fprintf(cmd.OutOrStdout(), "%s %q: %s\n", item.Status, item.Path, item.Reason)
+					fmt.Fprintf(cmd.OutOrStdout(), "%s %q: %s\n", startupTranslation.Text(item.Status), item.Path, startupTranslation.ErrorText(item.Reason, item.Diagnostic))
 				} else {
-					fmt.Fprintf(cmd.OutOrStdout(), "%s %q\n", item.Status, item.Path)
+					fmt.Fprintf(cmd.OutOrStdout(), "%s %q\n", startupTranslation.Text(item.Status), item.Path)
 				}
 				for _, report := range item.Results {
-					fmt.Fprintf(cmd.OutOrStdout(), "  %s -> %s\n", report.Target, report.Status)
+					fmt.Fprintf(cmd.OutOrStdout(), "  %s -> %s\n", report.Target, startupTranslation.Text(string(report.Status)))
 				}
 			}
 		}

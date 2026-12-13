@@ -10,6 +10,8 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+
+	"github.com/alswl/skm/skm/pkg/common"
 )
 
 // WorktreeDiscovery is either a Git root or a diagnostic for a candidate.
@@ -84,7 +86,7 @@ func DiscoverWorktreesReport(ctx context.Context, parent string) ([]WorktreeDisc
 				found = append(found, WorktreeDiscovery{Path: path, Error: "cannot inspect Git root: " + err.Error()})
 				return nil
 			}
-			return fmt.Errorf("inspect Git directory %q: %w", path, err)
+			return common.Diagnosticf("directory.inspect_git", "inspect Git directory %q: %w", path, err)
 		}
 		worktree, err := filepath.EvalSymlinks(strings.TrimSpace(string(output)))
 		if err != nil {

@@ -2,7 +2,6 @@ package installer
 
 import (
 	"context"
-	"fmt"
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -37,7 +36,7 @@ func (d builtinTargetDriver) Install(tx *dal.FileTransaction, e *common.Entry, t
 	case common.StrategyCommandAdapter:
 		return engines.InstallAdapter(tx, e, t, force)
 	}
-	return false, fmt.Errorf("unsupported target strategy %q", d.strategy)
+	return false, common.Diagnosticf("target.unsupported_strategy", "unsupported target strategy %q", d.strategy)
 }
 
 func (d builtinTargetDriver) Uninstall(tx *dal.FileTransaction, e *common.Entry, t common.InstallTarget) (bool, error) {
@@ -51,7 +50,7 @@ func (d builtinTargetDriver) Uninstall(tx *dal.FileTransaction, e *common.Entry,
 	case common.StrategyCommandAdapter:
 		return engines.UninstallAdapter(tx, e, t)
 	}
-	return false, fmt.Errorf("unsupported target strategy %q", d.strategy)
+	return false, common.Diagnosticf("target.unsupported_strategy", "unsupported target strategy %q", d.strategy)
 }
 
 func (d builtinTargetDriver) RemoveForeign(tx *dal.FileTransaction, e *common.Entry, t common.InstallTarget) (bool, error) {

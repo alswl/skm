@@ -21,7 +21,7 @@ var batchUpdateCmd = &cobra.Command{
 			return printJSON(cmd, result)
 		}
 		fmt.Fprintf(cmd.OutOrStdout(),
-			"updated=%d current=%d failed=%d skipped=%d total=%d\n",
+			startupTranslation.Text("updated=%d current=%d failed=%d skipped=%d total=%d\n"),
 			len(result.Updated), len(result.Current), len(result.Failed), len(result.Skipped), result.Total)
 		return nil
 	},

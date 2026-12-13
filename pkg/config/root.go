@@ -19,7 +19,7 @@ func DiscoverRoot(rootFlag string) (string, error) {
 	}
 	cwd, err := os.Getwd()
 	if err != nil {
-		return "", common.Errf("cannot determine working directory: %w", err)
+		return "", common.Diagnosticf("repo.cwd", "cannot determine working directory: %w", err)
 	}
 	dir := cwd
 	for {
@@ -50,7 +50,7 @@ func NormalizeRoot(p string) (string, error) {
 	}
 	abs, err := filepath.Abs(p)
 	if err != nil {
-		return "", common.Errf("cannot resolve --root %q: %w", p, err)
+		return "", common.Diagnosticf("repo.root", "cannot resolve --root %q: %w", p, err)
 	}
 	if hasRepoMarkers(abs) {
 		return abs, nil

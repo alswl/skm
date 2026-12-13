@@ -3,6 +3,8 @@ package commands
 import (
 	"fmt"
 
+	"github.com/alswl/skm/skm/pkg/common"
+
 	"github.com/alswl/skm/skm/pkg/services"
 	"github.com/spf13/cobra"
 )
@@ -54,7 +56,7 @@ and performs no writes.`,
 			return printDeployFailure(cmd, opts, err)
 		}
 		if cmd.Flags().Changed("root") && (opts.IntoSet || opts.NoRepo) {
-			return printDeployFailure(cmd, opts, fmt.Errorf("deploy: --root cannot be combined with --into or --no-repo"))
+			return printDeployFailure(cmd, opts, common.Diagnosticf("deploy.root_exclusive", "deploy: --root cannot be combined with --into or --no-repo"))
 		}
 		var svc *services.Services
 		var err error
@@ -91,15 +93,15 @@ func printDeployResult(cmd *cobra.Command, r *services.DeployResult) error {
 	if flagJSON {
 		return printJSON(cmd, r)
 	}
-	fmt.Fprintf(cmd.OutOrStdout(), "deploy %s: mode=%s phase=%s targets=%v\n", r.Repo, r.Mode, r.Phase, r.Targets)
+	fmt.Fprintf(cmd.OutOrStdout(), startupTranslation.Text("deploy %s: mode=%s phase=%s targets=%v\n"), r.Repo, startupTranslation.Text(r.Mode), startupTranslation.Text(r.Phase), r.Targets)
 	if r.Destination != nil {
-		fmt.Fprintf(cmd.OutOrStdout(), "repository: %s\n", *r.Destination)
+		fmt.Fprintf(cmd.OutOrStdout(), startupTranslation.Text("repository: %s\n"), *r.Destination)
 	}
 	for _, op := range r.Operations {
-		fmt.Fprintf(cmd.OutOrStdout(), "%s %s: %s -> %s %s\n", op.Status, op.Action, op.Skill, op.Path, op.Message)
+		fmt.Fprintf(cmd.OutOrStdout(), "%s %s: %s -> %s %s\n", startupTranslation.Text(op.Status), startupTranslation.Text(op.Action), op.Skill, op.Path, startupTranslation.ErrorText(op.Message, op.Diagnostic))
 	}
 	for _, hint := range r.Recovery {
-		fmt.Fprintln(cmd.OutOrStdout(), hint)
+		fmt.Fprintln(cmd.OutOrStdout(), startupTranslation.Text(hint))
 	}
 	return nil
 }

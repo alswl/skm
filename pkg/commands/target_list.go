@@ -21,10 +21,10 @@ var targetListCmd = &cobra.Command{
 			return printJSON(cmd, rep)
 		}
 		for _, t := range rep.Targets {
-			fmt.Fprintf(cmd.OutOrStdout(), "%-16s %-10s %-8s %s\n", t.Name, t.Platform, t.PathState, t.Path)
+			fmt.Fprintf(cmd.OutOrStdout(), "%-16s %-10s %-8s %s\n", t.Name, t.Platform, startupTranslation.Text(t.PathState), t.Path)
 		}
 		for _, inv := range rep.Invalid {
-			fmt.Fprintf(cmd.OutOrStdout(), "%-16s INVALID: %s\n", "—", inv.Reason)
+			fmt.Fprintf(cmd.OutOrStdout(), startupTranslation.Text("%-16s INVALID: %s\n"), "—", inv.Reason)
 		}
 		return nil
 	},

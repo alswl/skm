@@ -2,7 +2,6 @@ package engines
 
 import (
 	"context"
-	"fmt"
 	"os"
 
 	"github.com/alswl/skm/skm/pkg/common"
@@ -30,7 +29,7 @@ func (r *Repository) UpdateEntry(ctx context.Context, entry *common.Entry, newCo
 	}
 	if kind != entry.Kind || name != entry.Name {
 		return nil, common.WithExitCode(
-			fmt.Errorf("update: fetched copy is %s %q, expected %s %q", kind, name, entry.Kind, entry.Name),
+			common.Diagnosticf("update.source_changed_type", "update: fetched copy is %s %q, expected %s %q", kind, name, entry.Kind, entry.Name),
 			common.ExitObject)
 	}
 

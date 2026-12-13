@@ -24,12 +24,12 @@ var discoverCmd = &cobra.Command{
 		if flagJSON {
 			return printJSON(cmd, result)
 		}
-		fmt.Fprintf(cmd.OutOrStdout(), "source: %s\n", result.Source)
+		fmt.Fprintf(cmd.OutOrStdout(), startupTranslation.Text("source: %s\n"), result.Source)
 		for _, f := range result.Found {
 			fmt.Fprintf(cmd.OutOrStdout(), "  %s -> %s\n", f.Name, f.Path)
 		}
 		if len(result.Found) == 0 {
-			fmt.Fprintln(cmd.OutOrStdout(), "  (none)")
+			fmt.Fprintln(cmd.OutOrStdout(), startupTranslation.Text("  (none)"))
 		}
 		return nil
 	},

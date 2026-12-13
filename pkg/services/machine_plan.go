@@ -1,7 +1,6 @@
 package services
 
 import (
-	"fmt"
 	"os"
 	"path/filepath"
 	"sort"
@@ -24,7 +23,7 @@ func (s *Services) PreviewMachineTags(skills, targets, tags []string) ([]common.
 func (s *Services) previewMachineDirectories(skills, targets []string, directories []MachineDirectoryInfo) ([]common.InstallationPlanItem, error) {
 	for _, target := range targets {
 		if target != "codex" && target != "claude" {
-			return nil, fmt.Errorf("unsupported directory target %q", target)
+			return nil, common.Diagnosticf("machine.target.unsupported", "unsupported directory target %q", target)
 		}
 	}
 	result := make([]common.InstallationPlanItem, 0)
@@ -36,7 +35,7 @@ func (s *Services) previewMachineDirectories(skills, targets []string, directori
 			return nil, err
 		}
 		if entry == nil || entry.Kind != common.KindSkill || entry.Status != common.StatusActive {
-			return nil, fmt.Errorf("active skill %q not found", skill)
+			return nil, common.Diagnosticf("machine.skill.not_active", "active skill %q not found", skill)
 		}
 		ref := s.MachineSkillReference(entry)
 		sources, err := installer.MachineSourceIndex([]installer.MachineSource{{Path: entry.Path, Skill: ref}})
@@ -70,28 +69,29 @@ func (s *Services) previewMachineDirectories(skills, targets []string, directori
 						continue
 					}
 					previous.Status = "conflict"
-					previous.Error = "multiple skills select this location"
-					item.Status, item.Error = "conflict", previous.Error
+					previous.SetDiagnostic(common.Diagnosticf("plan.scope_conflict", "multiple skills select this location"))
+					item.Status = "conflict"
+					item.SetDiagnostic(previous.Diagnostic)
 					result = append(result, item)
 					continue
 				}
 				seen[item.Path] = len(result)
 				if err := machineSafeParents(directory.Path, filepath.Dir(item.Path)); err != nil {
 					item.Status = "conflict"
-					item.Error = err.Error()
+					item.SetDiagnostic(err)
 					result = append(result, item)
 					continue
 				}
 				gitStatus, err := engines.MachineGitSlotStatus(directory.Path, item.Path)
 				if err != nil {
 					item.Status = "error"
-					item.Error = err.Error()
+					item.SetDiagnostic(err)
 					result = append(result, item)
 					continue
 				}
 				if gitStatus == "conflict" {
 					item.Status = "conflict"
-					item.Error = "destination is tracked by Git"
+					item.SetDiagnostic(common.Diagnosticf("plan.tracked", "destination is tracked by Git"))
 					result = append(result, item)
 					continue
 				}
@@ -100,13 +100,15 @@ func (s *Services) previewMachineDirectories(skills, targets []string, directori
 				case "missing":
 					item.Status = gitStatus
 				case "error":
-					item.Status, item.Error = "error", slot.Error
+					item.Status, item.Error, item.Diagnostic = "error", slot.Error, slot.Diagnostic
 				case "installed":
 					item.Status = "installed"
 				case "dangling":
-					item.Status, item.Error = "conflict", "destination is a dangling link"
+					item.Status = "conflict"
+					item.SetDiagnostic(common.Diagnosticf("plan.dangling", "destination is a dangling link"))
 				default:
-					item.Status, item.Error = "conflict", "destination is occupied by an external object"
+					item.Status = "conflict"
+					item.SetDiagnostic(common.Diagnosticf("plan.occupied", "destination is occupied by an external object"))
 				}
 				result = append(result, item)
 			}
@@ -130,7 +132,7 @@ func machineSafeParents(root, parent string) error {
 		return err
 	}
 	if rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) || filepath.IsAbs(rel) {
-		return fmt.Errorf("destination outside directory")
+		return common.Diagnosticf("machine.destination.outside", "destination outside directory")
 	}
 	current := root
 	for _, part := range strings.Split(rel, string(filepath.Separator)) {
@@ -146,7 +148,7 @@ func machineSafeParents(root, parent string) error {
 			return err
 		}
 		if info.Mode()&os.ModeSymlink != 0 || !info.IsDir() {
-			return fmt.Errorf("unsafe parent %q", current)
+			return common.Diagnosticf("machine.destination.unsafe", "unsafe parent %q", current)
 		}
 	}
 	return nil

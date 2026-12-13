@@ -1,7 +1,6 @@
 package tui
 
 import (
-	"fmt"
 	"strconv"
 
 	"github.com/alswl/skm/skm/pkg/common"
@@ -55,7 +54,7 @@ func (m *model) openDetailInstallations() {
 		return
 	}
 	seq := m.detailMachineSequence
-	m.picker = &pages.Picker{Title: "installation locations · " + entry.Name, Single: true, Hint: "enter actions  esc back", Items: items, OnConfirm: func(selected []pages.PickerItem) {
+	m.picker = &pages.Picker{Title: m.translation.Text("installation locations · ") + entry.Name, Single: true, Hint: "enter actions  esc back", Items: items, OnConfirm: func(selected []pages.PickerItem) {
 		if len(selected) == 0 || !m.showDetail || m.detailMachineSequence != seq {
 			return
 		}
@@ -94,6 +93,6 @@ func (m *model) openInstallationLocationActions(entry *common.Entry, ref string,
 	m.openLocation(location)
 }
 
-func unlinkPrompt(plan services.MachineUnlinkPlan) string {
-	return fmt.Sprintf("Unlink %s from %s at %s?", plan.Skill, plan.Target, plan.Path)
+func (m *model) unlinkPrompt(plan services.MachineUnlinkPlan) string {
+	return m.translation.Format("Unlink %s from %s at %s?", plan.Skill, plan.Target, plan.Path)
 }

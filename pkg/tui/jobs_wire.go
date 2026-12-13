@@ -2,7 +2,6 @@ package tui
 
 import (
 	"context"
-	"fmt"
 
 	tea "github.com/charmbracelet/bubbletea"
 
@@ -32,7 +31,7 @@ type selectionJobResult struct {
 
 // submitJob enqueues a long operation onto the FIFO single-concurrency queue.
 func (m *model) submitJob(name string, run func(ctx context.Context) (any, error)) {
-	m.setStatus("queued: " + name)
+	m.setStatus(m.translation.Text("queued: ") + name)
 	m.queue.Submit(name, run)
 }
 
@@ -42,7 +41,7 @@ func (m *model) submitJob(name string, run func(ctx context.Context) (any, error
 // retry the same operation with force enabled — instead of a failure the TUI
 // has no way to recover from.
 func (m *model) submitJobForce(name string, run, forceRun func(ctx context.Context) (any, error)) {
-	m.setStatus("queued: " + name)
+	m.setStatus(m.translation.Text("queued: ") + name)
 	id := m.queue.Submit(name, run)
 	if m.forceRetries == nil {
 		m.forceRetries = map[int64]forceRetry{}
@@ -73,7 +72,7 @@ func (m *model) handleJobDone(r jobs.Result) tea.Cmd {
 	}
 	if r.Err != nil && hasRetry && common.IsNeedsForce(r.Err) {
 		m.confirm = &pages.Confirm{
-			Prompt: fmt.Sprintf("%s: a same-named non-managed object exists at the destination. Overwrite it?", retry.name),
+			Prompt: m.translation.Format("%s: a same-named non-managed object exists at the destination. Overwrite it?", retry.name),
 			OnYes: func() {
 				m.submitJob(retry.name, retry.run)
 			},
@@ -82,7 +81,7 @@ func (m *model) handleJobDone(r jobs.Result) tea.Cmd {
 	}
 	scan := m.scanCmd(scanAfterJob)
 	if r.Err != nil {
-		m.setStatus("task failed: " + r.Err.Error())
+		m.setStatus(m.translation.Text("task failed: ") + m.translation.Error(r.Err))
 	} else if result, ok := r.Value.(selectionJobResult); ok {
 		m.setStatus(result.status)
 		if result.path != "" {
@@ -93,7 +92,7 @@ func (m *model) handleJobDone(r jobs.Result) tea.Cmd {
 	} else if s, ok := r.Value.(string); ok {
 		m.setStatus(s)
 	} else {
-		m.setStatus("task completed")
+		m.setStatus(m.translation.Text("task completed"))
 	}
 	return scan
 }
@@ -103,7 +102,7 @@ func (m *model) handleJobDone(r jobs.Result) tea.Cmd {
 func (m *model) cancelRunningTask() {
 	if id := m.queue.RunningID(); id != 0 {
 		m.queue.Cancel(id)
-		m.setStatus(fmt.Sprintf("cancelled task #%d; continuing with the next", id))
+		m.setStatus(m.translation.Format("cancelled task #%d; continuing with the next", id))
 	}
 }
 
@@ -116,7 +115,7 @@ func (m model) runningJobStatus() string {
 	}
 	text := m.spinner.View() + " " + name
 	if queued > 0 {
-		text += fmt.Sprintf(" · %d queued", queued)
+		text += m.translation.Format(" · %d queued", queued)
 	}
 	return text
 }

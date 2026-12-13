@@ -2,7 +2,6 @@ package services
 
 import (
 	"context"
-	"fmt"
 	"os"
 	"path/filepath"
 
@@ -23,12 +22,13 @@ type DeployOptions struct {
 }
 
 type DeployOperation struct {
-	Skill   string  `json:"skill"`
-	Target  *string `json:"target"`
-	Action  string  `json:"action"`
-	Path    string  `json:"path"`
-	Status  string  `json:"status"`
-	Message string  `json:"message"`
+	Skill      string  `json:"skill"`
+	Target     *string `json:"target"`
+	Action     string  `json:"action"`
+	Path       string  `json:"path"`
+	Status     string  `json:"status"`
+	Message    string  `json:"message"`
+	Diagnostic error   `json:"-"`
 }
 
 type DeployError struct {
@@ -71,21 +71,21 @@ func (r *DeployResult) Fail(code string, err error) error {
 // ValidateDeployOptions can run before config/plugin loading or acquisition.
 func ValidateDeployOptions(opts DeployOptions) error {
 	if opts.Repo == "" {
-		return fmt.Errorf("deploy: --repo is required")
+		return common.Diagnosticf("deploy.repo_required", "deploy: --repo is required")
 	}
 	if len(opts.Targets) == 0 {
-		return fmt.Errorf("deploy: --target is required; select target names explicitly")
+		return common.Diagnosticf("deploy.target_required", "deploy: --target is required; select target names explicitly")
 	}
 	for _, n := range opts.Targets {
 		if n == "" {
-			return fmt.Errorf("deploy: empty target name")
+			return common.Diagnosticf("deploy.empty_target", "deploy: empty target name")
 		}
 	}
 	if opts.NoRepo && (opts.IntoSet || opts.Into != "") {
-		return fmt.Errorf("deploy: --into and --no-repo are mutually exclusive")
+		return common.Diagnosticf("deploy.exclusive", "deploy: --into and --no-repo are mutually exclusive")
 	}
 	if opts.IntoSet && opts.Into == "" {
-		return fmt.Errorf("deploy: --into must not be empty")
+		return common.Diagnosticf("deploy.empty_into", "deploy: --into must not be empty")
 	}
 	return nil
 }
@@ -137,7 +137,7 @@ func (s *Services) Deploy(ctx context.Context, opts DeployOptions) (*DeployResul
 		for _, e := range skills {
 			slot := filepath.Join(destination, "skills", source.provider, source.group, e.Name)
 			if _, err = os.Lstat(slot); err == nil {
-				return fail("preflight_failed", common.WithExitCode(fmt.Errorf("deploy: skill %q already exists at %q; use --force to replace it", e.Name, slot), common.ExitObject))
+				return fail("preflight_failed", common.WithExitCode(common.Diagnosticf("deploy.exists", "deploy: skill %q already exists at %q; use --force to replace it", e.Name, slot), common.ExitObject))
 			} else if !os.IsNotExist(err) {
 				return fail("preflight_failed", err)
 			}
@@ -193,7 +193,7 @@ func (s *Services) Deploy(ctx context.Context, opts DeployOptions) (*DeployResul
 			}
 			if err != nil {
 				op.Status = "failed"
-				op.Message = err.Error()
+				op.Message, op.Diagnostic = err.Error(), err
 				return fail("import_failed", err)
 			}
 			op.Status = "completed"
@@ -226,10 +226,10 @@ func (s *Services) Deploy(ctx context.Context, opts DeployOptions) (*DeployResul
 			}
 			if err != nil {
 				if rollbackErr := tx.Rollback(); rollbackErr != nil {
-					err = fmt.Errorf("%w; rollback: %v", err, rollbackErr)
+					err = common.Diagnosticf("deploy.rollback", "%w; rollback: %v", err, rollbackErr)
 				}
 				op.Status = "failed"
-				op.Message = err.Error()
+				op.Message, op.Diagnostic = err.Error(), err
 				return fail("install_failed", err)
 			}
 			tx.Commit()

@@ -37,7 +37,7 @@ var targetUpdateCmd = &cobra.Command{
 		if flagJSON {
 			return printJSON(cmd, map[string]any{"updated": updated, "success": true})
 		}
-		fmt.Fprintf(cmd.OutOrStdout(), "updated %s\n", updated.Name)
+		fmt.Fprintf(cmd.OutOrStdout(), startupTranslation.Text("updated %s\n"), updated.Name)
 		return nil
 	},
 }

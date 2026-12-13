@@ -18,7 +18,7 @@ const ForkDir = "skills-fork"
 func (r *Repository) ForkPath(upstream string) (string, error) {
 	rel, err := filepath.Rel(filepath.Join(r.root, "skills"), upstream)
 	if err != nil || rel == "." || !filepath.IsLocal(rel) {
-		return "", fmt.Errorf("%q is not under skills/", upstream)
+		return "", common.Diagnosticf("fork.upstream_location", "%q is not under skills/", upstream)
 	}
 	return filepath.Join(r.root, ForkDir, rel), nil
 }

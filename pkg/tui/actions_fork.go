@@ -32,13 +32,13 @@ func (m *model) forkActions(e *common.Entry) []entryAction {
 		return func() { m.confirm = &pages.Confirm{Prompt: prompt, OnYes: do} }
 	}
 	if e.UpstreamPath == "" {
-		return []entryAction{{Key: "F", Label: "create fork", Enabled: true, Run: run("fork", services.ForkOptions{}, "")}}
+		return []entryAction{{Key: "F", Label: m.translation.Text("create fork"), Enabled: true, Run: run("fork", services.ForkOptions{}, "")}}
 	}
 	return []entryAction{
-		{Key: "menu", Label: "replace fork (copy upstream again)", Enabled: true, Run: run("replace fork", services.ForkOptions{Replace: true},
-			fmt.Sprintf("Delete your fork of %s and copy the upstream again?", e.Name))},
-		{Key: "menu", Label: "discard fork (back to upstream)", Enabled: true, Run: run("discard fork", services.ForkOptions{Discard: true},
-			fmt.Sprintf("Delete your fork of %s and go back to the upstream?", e.Name))},
+		{Key: "menu", Label: m.translation.Text("replace fork (copy upstream again)"), Enabled: true, Run: run("replace fork", services.ForkOptions{Replace: true},
+			m.translation.Format("Delete your fork of %s and copy the upstream again?", e.Name))},
+		{Key: "menu", Label: m.translation.Text("discard fork (back to upstream)"), Enabled: true, Run: run("discard fork", services.ForkOptions{Discard: true},
+			m.translation.Format("Delete your fork of %s and go back to the upstream?", e.Name))},
 	}
 }
 
@@ -57,9 +57,9 @@ func (m *model) forkSelected() {
 	e := m.filtered[m.cursor]
 	switch {
 	case e.UpstreamPath != "":
-		m.setStatus(fmt.Sprintf("%s already has a fork; use x to replace or discard it", e.Name))
+		m.setStatus(m.translation.Format("%s already has a fork; use x to replace or discard it", e.Name))
 	case !canFork(e):
-		m.setStatus(fmt.Sprintf("%s: only an active skill can be forked", e.Name))
+		m.setStatus(m.translation.Format("%s: only an active skill can be forked", e.Name))
 	default:
 		m.forkActions(e)[0].Run()
 	}
@@ -72,6 +72,6 @@ func (m *model) refuseForked(entry *common.Entry, action string) bool {
 	if entry.UpstreamPath == "" {
 		return false
 	}
-	m.setStatus(fmt.Sprintf("%s: %s has a fork; discard the fork first (actions menu)", action, entry.Name))
+	m.setStatus(m.translation.Format("%s: %s has a fork; discard the fork first (actions menu)", action, entry.Name))
 	return true
 }

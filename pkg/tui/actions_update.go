@@ -2,7 +2,6 @@ package tui
 
 import (
 	"context"
-	"fmt"
 
 	"github.com/alswl/skm/skm/pkg/common"
 	"github.com/alswl/skm/skm/pkg/services"
@@ -18,13 +17,13 @@ func (m *model) updateEntry(name, ref string, selectAfterScan bool) func(ctx con
 	return func(ctx context.Context) (any, error) {
 		result, err := m.svc.Update(ctx, ref, services.UpdateOptions{})
 		if err != nil {
-			return nil, fmt.Errorf("%s: %w", name, err)
+			return nil, common.Diagnosticf("update.source_error", "%s: %w", name, err)
 		}
 		verb := "updated"
 		if !result.Changed {
 			verb = "current"
 		}
-		jobResult := selectionJobResult{status: fmt.Sprintf("%s is %s", name, verb)}
+		jobResult := selectionJobResult{status: m.translation.Format("%s is %s", name, m.translation.Text(verb))}
 		if selectAfterScan {
 			jobResult.path = m.svc.Repo.RelPath(ref)
 		}
@@ -40,14 +39,14 @@ func (m *model) updateSelected() {
 	}
 	entry := m.filtered[m.cursor]
 	if !m.svc.Updatable(entry) {
-		reason := "has no origin"
+		reason := m.translation.Text("has no origin")
 		if entry.Status != common.StatusActive {
-			reason = fmt.Sprintf("is %s (only active entries are updatable)", entry.Status)
+			reason = m.translation.Format("is %s (only active entries are updatable)", m.translation.Text(string(entry.Status)))
 		}
-		m.setStatus(fmt.Sprintf("%s %s; nothing to update", entry.Name, reason))
+		m.setStatus(m.translation.Format("%s %s; nothing to update", entry.Name, reason))
 		return
 	}
-	m.submitJob("update "+entry.Name, m.updateEntry(entry.Name, entry.Path, true))
+	m.submitJob(m.translation.Text("update")+" "+entry.Name, m.updateEntry(entry.Name, entry.Path, true))
 }
 
 // batchUpdateCandidates returns the updatable entries the user can currently
@@ -81,16 +80,16 @@ func (m *model) batchUpdate() {
 		Prompt: m.batchUpdatePrompt(len(cands), noun),
 		OnYes: func() {
 			for _, e := range cands {
-				m.submitJob("update "+e.Name, m.updateEntry(e.Name, e.Path, false))
+				m.submitJob(m.translation.Text("update")+" "+e.Name, m.updateEntry(e.Name, e.Path, false))
 			}
 		},
 	}
 }
 
 func (m *model) batchUpdatePrompt(n int, noun string) string {
-	scope := "this tab"
+	scope := m.translation.Text("this tab")
 	if m.search != "" {
-		scope += fmt.Sprintf(" matching %q", m.search)
+		scope += m.translation.Format(" matching %q", m.search)
 	}
-	return fmt.Sprintf("Update %d %s visible in %s from their origins?", n, noun, scope)
+	return m.translation.Format("Update %d %s visible in %s from their origins?", n, m.translation.Text(noun), scope)
 }

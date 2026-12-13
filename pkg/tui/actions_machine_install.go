@@ -57,7 +57,7 @@ func (m *model) openMachineInstallSkillsWith(skills []string) {
 }
 
 func (m *model) openMachineInstallScope(skills []string) {
-	items := []pages.PickerItem{{Label: "user", Value: "user"}, {Label: "directory tags", Value: "tag"}}
+	items := []pages.PickerItem{{Label: m.translation.Text("user"), Value: "user"}, {Label: m.translation.Text("directory tags"), Value: "tag"}}
 	var back func()
 	directory := ""
 	cursor := 0
@@ -65,14 +65,14 @@ func (m *model) openMachineInstallScope(skills []string) {
 		if m.machine.filter != "" {
 			cursor = 1
 		} else if directory = m.machineScope(); directory != "" {
-			items[0] = pages.PickerItem{Label: "current directory (" + directory + ")", Value: "directory"}
+			items[0] = pages.PickerItem{Label: m.translation.Format("current directory (%s)", directory), Value: "directory"}
 			back = func() { m.openMachineInstallSkillsWith(skills) }
 		}
 	}
 	if m.machine.installFromSkill && m.cursor < len(m.filtered) {
 		for _, target := range m.svc.Cfg.Targets {
 			if strategy, ok := target.EffectiveStrategy(common.KindSkill); ok && target.AcceptsKind(common.KindSkill) && strategy != common.StrategySkillSymlink {
-				items = append(items, pages.PickerItem{Label: "custom user installs", Value: "custom"})
+				items = append(items, pages.PickerItem{Label: m.translation.Text("custom user installs"), Value: "custom"})
 				break
 			}
 		}
@@ -126,7 +126,7 @@ func (m *model) openMachineInstallTags(request services.MachineBatchRequest) {
 		if checked {
 			cursor = len(items)
 		}
-		items = append(items, pages.PickerItem{Label: fmt.Sprintf("%s  (%d directories)", tag, counts[tag]), Value: tag, Checked: checked})
+		items = append(items, pages.PickerItem{Label: m.translation.Format("%s  (%d directories)", tag, counts[tag]), Value: tag, Checked: checked})
 	}
 	if len(items) == 0 {
 		m.setStatus("no directory tags available")
@@ -221,30 +221,34 @@ func (m *model) acceptMachineInstallPlan(msg machineInstallPlanMsg) {
 	if !plan.Request.User && len(plan.Directories) == 0 {
 		m.machine.err = fmt.Errorf("no directories match the selected scope")
 		m.openMachineInstallTags(plan.Request)
-		m.setStatus(m.machine.err.Error())
+		m.setStatus(m.translation.Error(m.machine.err))
 		return
 	}
 	counts := map[string]int{}
 	var detail strings.Builder
 	for _, item := range plan.Items {
 		counts[item.Status]++
-		fmt.Fprintf(&detail, "%s  %s  %s  %s\n", installationPreviewStatus(item.Status, plan.Request.AllowUnignored), item.Target, item.Skill, item.Path)
+		fmt.Fprintf(&detail, "%s  %s  %s  %s", m.translation.Text(installationPreviewStatus(item.Status, plan.Request.AllowUnignored)), item.Target, item.Skill, item.Path)
+		if item.Diagnostic != nil {
+			fmt.Fprintf(&detail, " · %s", m.translation.Error(item.Diagnostic))
+		}
+		fmt.Fprintln(&detail)
 	}
 	installable := counts["install"]
 	if plan.Request.AllowUnignored {
 		installable += counts["unignored"]
 	}
-	scope := "user"
+	scope := m.translation.Text("user")
 	if len(plan.Request.Tags) != 0 {
-		scope = "tags " + strings.Join(plan.Request.Tags, ", ")
+		scope = m.translation.Text("tags ") + strings.Join(plan.Request.Tags, ", ")
 	} else if len(plan.Request.Directories) != 0 {
-		scope = "directories " + strings.Join(plan.Request.Directories, ", ")
+		scope = m.translation.Text("directories ") + strings.Join(plan.Request.Directories, ", ")
 	}
-	prompt := fmt.Sprintf("Apply %d locations across %d directories (%s)?\nInstall %d · already installed %d · blocked %d", len(plan.Items), len(plan.Directories), scope, installable, counts["installed"], len(plan.Items)-installable-counts["installed"])
+	prompt := m.translation.Format("Apply %d locations across %d directories (%s)?\nInstall %d · already installed %d · blocked %d", len(plan.Items), len(plan.Directories), scope, installable, counts["installed"], len(plan.Items)-installable-counts["installed"])
 	declared := 0
 	showDeclarations := len(plan.Request.Directories) != 0 && len(plan.Declarations) != 0
 	if showDeclarations {
-		detail.WriteString("\nInstallation declarations\n")
+		detail.WriteString(m.translation.Text("\nInstallation declarations\n"))
 	}
 	for _, d := range plan.Declarations {
 		status := "existing"
@@ -258,9 +262,9 @@ func (m *model) acceptMachineInstallPlan(msg machineInstallPlanMsg) {
 		}
 	}
 	if plan.Request.LocalOnly {
-		prompt += "\nLocal only · no declarations will be written"
+		prompt += m.translation.Text("\nLocal only · no declarations will be written")
 	} else {
-		prompt += fmt.Sprintf("\nNew installation declarations: %d", declared)
+		prompt += m.translation.Format("\nNew installation declarations: %d", declared)
 	}
 	m.confirm = &pages.Confirm{Prompt: prompt, Diff: detail.String(), OnCancel: m.cancelSkillInstall,
 		OnBack: func() { m.openMachineInstallTargets(plan.Request) }, OnYes: func() {
@@ -286,7 +290,7 @@ func (m *model) acceptMachineInstallPlan(msg machineInstallPlanMsg) {
 		}
 	}
 	if counts["unignored"] > 0 && !plan.Request.AllowUnignored {
-		m.confirm.Prompt += "\nSome links would appear in git status and are skipped."
+		m.confirm.Prompt += m.translation.Text("\nSome links would appear in git status and are skipped.")
 		m.confirm.OnIncludeGitVisible = func() {
 			if m.machine.open && msg.sequence == m.machine.sequence {
 				request := plan.Request
@@ -348,9 +352,9 @@ func (m *model) acceptMachineInstallDone(msg machineInstallDoneMsg) tea.Cmd {
 	var result strings.Builder
 	partial := false
 	for _, item := range msg.result.Items {
-		fmt.Fprintf(&result, "%s  %s  %s  %s", item.Directory, item.Target, item.Skill, item.Status)
+		fmt.Fprintf(&result, "%s  %s  %s  %s", item.Directory, item.Target, item.Skill, m.translation.Text(item.Status))
 		if item.Error != "" {
-			fmt.Fprintf(&result, ": %s", item.Error)
+			fmt.Fprintf(&result, ": %s", m.translation.ErrorText(item.Error, item.Diagnostic))
 		}
 		if item.Status != "installed" {
 			partial = true
@@ -359,7 +363,7 @@ func (m *model) acceptMachineInstallDone(msg machineInstallDoneMsg) tea.Cmd {
 	}
 	if m.machine.installFromSkill && !partial {
 		m.cancelSkillInstall()
-		m.setStatus(fmt.Sprintf("Installation complete · %d locations", len(msg.result.Items)))
+		m.setStatus(m.translation.Format("Installation complete · %d locations", len(msg.result.Items)))
 		if m.showDetail {
 			m.startMachineSkillScan()
 		}

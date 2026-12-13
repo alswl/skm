@@ -74,7 +74,7 @@ func (m *model) acceptMachineRestorePlan(msg machineRestorePlanMsg) {
 			if item.Status == "missing_path" {
 				fmt.Fprintf(&detail, "missing_path  %s  %s  %s\n", item.Directory, item.Target, item.Skill)
 			} else {
-				fmt.Fprintf(&detail, "%s  %s  %s  %s\n", installationPreviewStatus(item.Status, plan.Request.AllowUnignored), item.Target, item.Skill, item.Path)
+				fmt.Fprintf(&detail, "%s  %s  %s  %s\n", m.translation.Text(installationPreviewStatus(item.Status, plan.Request.AllowUnignored)), item.Target, item.Skill, item.Path)
 			}
 		}
 	}
@@ -87,7 +87,7 @@ func (m *model) acceptMachineRestorePlan(msg machineRestorePlanMsg) {
 		}
 		fmt.Fprintf(&detail, "%s  %s  %s  %s\n", status, item.Target, item.Skill, item.Path)
 	}
-	m.confirm = &pages.Confirm{Prompt: fmt.Sprintf("Restore %d locations from %d declarations?\n%d blocked, %d undeclared", count, len(plan.Plans), blocked, undeclared), Diff: detail.String(), OnYes: func() {
+	m.confirm = &pages.Confirm{Prompt: m.translation.Format("Restore %d locations from %d declarations?\n%d blocked, %d undeclared", count, len(plan.Plans), blocked, undeclared), Diff: detail.String(), OnYes: func() {
 		if !m.machine.open || msg.sequence != m.machine.sequence {
 			return
 		}
@@ -111,7 +111,7 @@ func (m *model) acceptMachineRestorePlan(msg machineRestorePlanMsg) {
 			for _, dir := range missing {
 				options = append(options, pages.PickerItem{Label: dir, Value: dir})
 			}
-			m.picker = &pages.Picker{Title: "set local path", Single: true, Items: options, Hint: "enter select  esc back", OnCancel: resume, OnConfirm: func(items []pages.PickerItem) {
+			m.picker = &pages.Picker{Title: m.translation.Text("set local path"), Single: true, Items: options, Hint: "enter select  esc back", OnCancel: resume, OnConfirm: func(items []pages.PickerItem) {
 				if len(items) > 0 {
 					m.beginMachinePath(items[0].Value, resume)
 				}
@@ -144,9 +144,9 @@ func (m *model) acceptMachineRestoreDone(msg machineRestoreDoneMsg) tea.Cmd {
 	var out strings.Builder
 	partial := false
 	for _, item := range msg.result.Items {
-		fmt.Fprintf(&out, "%s  %s  %s  %s", item.Directory, item.Target, item.Skill, item.Status)
+		fmt.Fprintf(&out, "%s  %s  %s  %s", item.Directory, item.Target, item.Skill, m.translation.Text(item.Status))
 		if item.Error != "" {
-			fmt.Fprintf(&out, ": %s", item.Error)
+			fmt.Fprintf(&out, ": %s", m.translation.ErrorText(item.Error, item.Diagnostic))
 		}
 		if item.Status != "installed" {
 			partial = true

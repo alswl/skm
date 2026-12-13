@@ -2,7 +2,6 @@ package services
 
 import (
 	"context"
-	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -97,11 +96,11 @@ func (s *Services) RegisterDirectories(ctx context.Context, directories map[stri
 
 func (s *Services) registerDirectories(ctx context.Context, directories map[string]string, tags []string, write func(string, any, os.FileMode) error) error {
 	if len(directories) == 0 {
-		return fmt.Errorf("no directories selected")
+		return common.Diagnosticf("directory.selection", "no directories selected")
 	}
 	for _, tag := range tags {
 		if !directoryIDPattern.MatchString(tag) {
-			return fmt.Errorf("invalid tag %q", tag)
+			return common.Diagnosticf("directory.tag_invalid", "invalid tag %q", tag)
 		}
 	}
 	lock, err := dal.AcquireLock(ctx, s.Cfg.Root)
@@ -129,7 +128,7 @@ func (s *Services) registerDirectories(ctx context.Context, directories map[stri
 	}
 	for id, path := range directories {
 		if !directoryIDPattern.MatchString(id) {
-			return fmt.Errorf("invalid directory ID %q", id)
+			return common.Diagnosticf("directory.id_invalid", "invalid directory ID %q", id)
 		}
 		absolute, err := filepath.Abs(path)
 		if err != nil {
@@ -142,19 +141,19 @@ func (s *Services) registerDirectories(ctx context.Context, directories map[stri
 		cmd := exec.CommandContext(ctx, "git", "-C", canonical, "rev-parse", "--show-toplevel")
 		output, err := cmd.Output()
 		if err != nil {
-			return fmt.Errorf("directory %q is not a Git worktree: %w", path, err)
+			return common.Diagnosticf("directory.worktree", "directory %q is not a Git worktree: %w", path, err)
 		}
 		gitRoot, err := filepath.EvalSymlinks(strings.TrimSpace(string(output)))
 		if err != nil || gitRoot != canonical {
-			return fmt.Errorf("directory %q is not a Git worktree root", path)
+			return common.Diagnosticf("directory.worktree_root", "directory %q is not a Git worktree root", path)
 		}
 		for other, existing := range paths.Paths {
 			if other != id && existing == canonical {
-				return fmt.Errorf("directory %q already registered as %q", canonical, other)
+				return common.Diagnosticf("directory.duplicate_path", "directory %q already registered as %q", canonical, other)
 			}
 		}
 		if existing := paths.Paths[id]; existing != "" && existing != canonical {
-			return fmt.Errorf("directory %q already has a different path", id)
+			return common.Diagnosticf("directory.different_path", "directory %q already has a different path", id)
 		}
 		entry := doc.Directories[id]
 		for _, tag := range tags {
@@ -170,7 +169,7 @@ func (s *Services) registerDirectories(ctx context.Context, directories map[stri
 		return err
 	}
 	if err := write(pathsPath, paths, 0o600); err != nil {
-		return fmt.Errorf("directories registered, but local paths could not be saved; retry: %w", err)
+		return common.Diagnosticf("directory.save_paths", "directories registered, but local paths could not be saved; retry: %w", err)
 	}
 	return nil
 }
@@ -188,10 +187,10 @@ func containsMachineTag(tags []string, tag string) bool {
 func (s *Services) TagDirectories(ctx context.Context, ids, add, remove []string) error {
 	for _, tag := range append(append([]string{}, add...), remove...) {
 		if !directoryIDPattern.MatchString(tag) {
-			return fmt.Errorf("invalid tag %q", tag)
+			return common.Diagnosticf("directory.tag_invalid", "invalid tag %q", tag)
 		}
 		if containsMachineTag(add, tag) && containsMachineTag(remove, tag) {
-			return fmt.Errorf("tag %q cannot be added and removed together", tag)
+			return common.Diagnosticf("directory.tag_both", "tag %q cannot be added and removed together", tag)
 		}
 	}
 	lock, err := dal.AcquireLock(ctx, s.Cfg.Root)
@@ -209,7 +208,7 @@ func (s *Services) TagDirectories(ctx context.Context, ids, add, remove []string
 	}
 	for _, id := range ids {
 		if _, ok := doc.Directories[id]; !ok {
-			return fmt.Errorf("unknown directory %q", id)
+			return common.Diagnosticf("machine.directory.unknown", "unknown directory %q", id)
 		}
 	}
 	for _, id := range ids {
@@ -248,7 +247,7 @@ func (s *Services) SetDirectoryPath(ctx context.Context, id, path string) error 
 		return err
 	}
 	if _, ok := doc.Directories[id]; !ok {
-		return fmt.Errorf("unknown directory %q", id)
+		return common.Diagnosticf("machine.directory.unknown", "unknown directory %q", id)
 	}
 	paths, err := config.LoadDirectoryPaths(pathsPath, doc)
 	if err != nil {
@@ -264,15 +263,15 @@ func (s *Services) SetDirectoryPath(ctx context.Context, id, path string) error 
 	}
 	output, err := exec.CommandContext(ctx, "git", "-C", canonical, "rev-parse", "--show-toplevel").Output()
 	if err != nil {
-		return fmt.Errorf("directory %q is not a Git worktree: %w", path, err)
+		return common.Diagnosticf("directory.worktree", "directory %q is not a Git worktree: %w", path, err)
 	}
 	gitRoot, err := filepath.EvalSymlinks(strings.TrimSpace(string(output)))
 	if err != nil || gitRoot != canonical {
-		return fmt.Errorf("directory %q is not a Git worktree root", path)
+		return common.Diagnosticf("directory.worktree_root", "directory %q is not a Git worktree root", path)
 	}
 	for other, existing := range paths.Paths {
 		if other != id && existing == canonical {
-			return fmt.Errorf("directory %q already registered as %q", canonical, other)
+			return common.Diagnosticf("directory.duplicate_path", "directory %q already registered as %q", canonical, other)
 		}
 	}
 	if paths.Paths == nil {

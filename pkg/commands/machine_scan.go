@@ -59,9 +59,9 @@ func newMachineScanCommand() *cobra.Command {
 				return printJSON(cmd, map[string]any{"items": items, "diagnostics": diagnostics})
 			}
 			for _, item := range items {
-				fmt.Fprintf(cmd.OutOrStdout(), "%s\t%s\t%s", item.Target, item.Status, item.Path)
+				fmt.Fprintf(cmd.OutOrStdout(), "%s\t%s\t%s", item.Target, startupTranslation.Text(item.Status), item.Path)
 				if item.Error != "" {
-					fmt.Fprintf(cmd.OutOrStdout(), "\t%s", item.Error)
+					fmt.Fprintf(cmd.OutOrStdout(), "\t%s", startupTranslation.ErrorText(item.Error, item.Diagnostic))
 				}
 				fmt.Fprintln(cmd.OutOrStdout())
 			}

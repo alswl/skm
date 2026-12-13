@@ -8,6 +8,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 
+	"github.com/alswl/skm/skm/pkg/i18n"
 	"github.com/alswl/skm/skm/pkg/jobs"
 	"github.com/alswl/skm/skm/pkg/tui/components"
 	pages "github.com/alswl/skm/skm/pkg/tui/widgets"
@@ -48,7 +49,7 @@ func (m *model) handleTasksKey(msg tea.KeyMsg) tea.Cmd {
 		}
 		t := tasks[m.tasksCursor]
 		if t.State != jobs.JobQueued && t.State != jobs.JobRunning {
-			m.setStatus(fmt.Sprintf("cancel: %s is already %s", t.Name, t.State))
+			m.setStatus(m.translation.Format("cancel: %s is already %s", t.Name, t.State))
 			return nil
 		}
 		m.queue.Cancel(t.ID)
@@ -82,9 +83,9 @@ func (m model) tasksBindings() []pages.HintItem {
 	cancellable := m.tasksCursor < len(tasks) &&
 		(tasks[m.tasksCursor].State == jobs.JobQueued || tasks[m.tasksCursor].State == jobs.JobRunning)
 	return []pages.HintItem{
-		{Keys: "c", Label: "cancel", Enabled: cancellable},
-		{Keys: "C", Label: "cancel all", Enabled: snap.Running != nil || len(snap.Pending) > 0},
-		{Keys: "x", Label: "clear done", Enabled: len(snap.Completed) > 0},
+		{Keys: "c", Label: m.translation.Text("cancel"), Enabled: cancellable},
+		{Keys: "C", Label: m.translation.Text("cancel all"), Enabled: snap.Running != nil || len(snap.Pending) > 0},
+		{Keys: "x", Label: m.translation.Text("clear done"), Enabled: len(snap.Completed) > 0},
 		{Keys: "j/k", Label: "move", Enabled: true},
 		{Keys: "esc/J/q", Label: "back", Enabled: true},
 	}
@@ -95,7 +96,7 @@ func (m model) tasksBindings() []pages.HintItem {
 func (m model) tasksHint() string {
 	var parts []string
 	for _, b := range m.tasksBindings() {
-		parts = append(parts, pages.HintBinding(b.Keys, b.Label, b.Enabled))
+		parts = append(parts, pages.HintBinding(b.Keys, m.translation.Text(b.Label), b.Enabled))
 	}
 	return strings.Join(parts, "  ")
 }
@@ -111,9 +112,9 @@ const (
 
 // tasksHeaderRow labels the task table, like installHeaderRow does for the
 // entry list. Its caller prefixes rowGutter.
-func tasksHeaderRow() string {
+func tasksHeaderRow(tr i18n.Translator) string {
 	return components.StyleDim.Render(
-		truncPad("id", taskIDColWidth) + " " + truncPad("state", taskStateColWidth) + " task")
+		truncPad(tr.Text("id"), taskIDColWidth) + " " + truncPad(tr.Text("state"), taskStateColWidth) + " " + tr.Text("task"))
 }
 
 func taskRow(id, state, name string) string {
@@ -125,12 +126,12 @@ func (m model) tasksView() string {
 	tasks := flattenTasks(m.queue.Snapshot())
 	inner := maxInt(20, m.width) - 2
 	var body strings.Builder
-	body.WriteString(components.FitCell(rowGutter+tasksHeaderRow(), inner, lipgloss.NewStyle()) + "\n")
+	body.WriteString(components.FitCell(rowGutter+tasksHeaderRow(m.translation), inner, lipgloss.NewStyle()) + "\n")
 	if len(tasks) == 0 {
-		body.WriteString(components.StyleDim.Render("no background jobs"))
+		body.WriteString(components.StyleDim.Render(m.translation.Text("no background jobs")))
 	}
 	for i, jb := range tasks {
-		row := taskRow(fmt.Sprintf("#%d", jb.ID), jb.State.String(), jb.Name)
+		row := taskRow(fmt.Sprintf("#%d", jb.ID), m.translation.Text(jb.State.String()), jb.Name)
 		if i == m.tasksCursor {
 			body.WriteString(components.FitCell(cursorGutter+row, inner, components.StyleCursor) + "\n")
 		} else {

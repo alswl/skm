@@ -4,7 +4,9 @@ import (
 	"strings"
 
 	"github.com/charmbracelet/lipgloss"
+	"github.com/charmbracelet/x/ansi"
 
+	"github.com/alswl/skm/skm/pkg/i18n"
 	"github.com/alswl/skm/skm/pkg/tui/components"
 )
 
@@ -108,13 +110,23 @@ type Confirm struct {
 	Diff                string
 	ShowDiff            bool
 	DiffOffset          int
+	PromptOffset        int
 }
 
 // PickerView renders the active picker as a full-screen framed page.
 func PickerView(width, height int, status string, p *Picker) string {
+	return LocalizedPickerView(width, height, status, p, i18n.Translator{})
+}
+
+// LocalizedPickerView renders picker chrome in the startup language.
+func LocalizedPickerView(width, height int, status string, p *Picker, tr i18n.Translator) string {
 	inner := maxInt(20, width) - 2
 	var body strings.Builder
-	rows := maxInt(1, maxInt(10, height)-6)
+	hint := tr.Text(p.Hint)
+	if p.Searching {
+		hint = tr.Format("Search: %s  [enter] select  [esc] clear", p.Query)
+	}
+	rows := bodyRows(height, frameHintLines(hint, inner))
 	if p.Prelude != "" {
 		lines := components.SplitLines(lipgloss.NewStyle().Width(inner).Render(p.Prelude))
 		lines = lines[:minInt(len(lines), maxInt(0, rows-2))]
@@ -144,46 +156,51 @@ func PickerView(width, height int, status string, p *Picker) string {
 			body.WriteString(components.FitCell("    "+row, inner, lipgloss.NewStyle()) + "\n")
 		}
 	}
-	hint := p.Hint
-	if p.Searching {
-		hint = "Search: " + p.Query + "  [enter] select  [esc] clear"
-	}
-	return FramedPage(width, height, " skm · "+p.Title+" ", strings.TrimRight(body.String(), "\n"), status, hint)
+	return FramedPage(width, height, " skm · "+tr.Text(p.Title)+" ", strings.TrimRight(body.String(), "\n"), status, hint)
 }
 
 // ConfirmView renders the active confirmation as a full-screen framed page.
 func ConfirmView(width, height int, status string, c *Confirm) string {
-	body := components.StylePrompt.Render(lipgloss.NewStyle().Width(maxInt(20, width) - 2).Render(c.Prompt))
-	hint := "[y] yes   [n/esc/q] no"
+	return LocalizedConfirmView(width, height, status, c, i18n.Translator{})
+}
+
+// LocalizedConfirmView renders confirmation chrome in the startup language.
+func LocalizedConfirmView(width, height int, status string, c *Confirm, tr i18n.Translator) string {
+	inner := maxInt(20, width) - 2
+	wrap := lipgloss.NewStyle().Width(inner)
+	hint := tr.Text("[y] yes   [n/esc/q] no")
 	if c.Diff != "" {
-		hint += "   [d] diff"
+		hint += tr.Text("   [d] diff")
 	}
+	text, offset := c.Prompt, c.PromptOffset
 	if c.ShowDiff {
-		lines := components.SplitLines(lipgloss.NewStyle().Width(maxInt(20, width) - 2).Render(c.Diff))
-		rows := maxInt(1, maxInt(10, height)-6)
-		offset := c.DiffOffset
-		if offset < 0 {
-			offset = 0
-		}
-		if offset > maxInt(0, len(lines)-rows) {
-			offset = maxInt(0, len(lines)-rows)
-		}
-		body = strings.Join(lines[offset:minInt(len(lines), offset+rows)], "\n")
-		hint = "[d] back   [j/k] scroll   [y] apply   [n/esc/q] cancel"
+		text, offset = c.Diff, c.DiffOffset
+		hint = tr.Text("[d] back   [j/k] scroll   [y] apply   [n/esc/q] cancel")
 	}
 	if c.OnToggleDeclaration != nil {
-		hint += "  [w] declaration"
+		hint += tr.Text("  [w] declaration")
 	}
 	if c.OnIncludeGitVisible != nil {
-		hint += "  [g] include Git-visible links"
+		hint += tr.Text("  [g] include Git-visible links")
 	}
 	if c.OnBack != nil {
-		hint += "  [backspace] previous"
+		hint += tr.Text("  [backspace] previous")
 	}
 	if c.OnSetPath != nil {
-		hint += "  [p] set local path"
+		hint += tr.Text("  [p] set local path")
 	}
-	return FramedPage(width, height, " skm · confirm ", body, status, hint)
+	lines := components.SplitLines(wrap.Render(text))
+	rows := bodyRows(height, frameHintLines(hint, inner))
+	if !c.ShowDiff && len(lines) > rows {
+		hint += tr.Text("  [j/k] scroll")
+		rows = bodyRows(height, frameHintLines(hint, inner))
+	}
+	offset = maxInt(0, minInt(offset, len(lines)-rows))
+	body := strings.Join(lines[offset:minInt(len(lines), offset+rows)], "\n")
+	if !c.ShowDiff {
+		body = components.StylePrompt.Render(body)
+	}
+	return FramedPage(width, height, tr.Text(" skm · confirm "), body, status, hint)
 }
 
 // FramedPage renders title/body/hint inside the box-drawing frame, matching
@@ -196,7 +213,8 @@ func FramedPage(width, height int, title, body, status, hint string) string {
 	w := maxInt(20, width)
 	h := maxInt(10, height)
 	inner := w - 2
-	rows := maxInt(1, h-6) // top, [body], sep, status, sep, hint, bottom
+	hints := frameHintLines(hint, inner)
+	rows := bodyRows(h, hints)
 	var sb strings.Builder
 	sb.WriteString(components.FrameTop(inner, title) + "\n")
 	for _, l := range components.PadLines(components.SplitLines(body), inner, rows) {
@@ -205,9 +223,19 @@ func FramedPage(width, height int, title, body, status, hint string) string {
 	sb.WriteString(components.FrameSep(inner) + "\n")
 	sb.WriteString("│" + components.FitCell(status, inner, components.StyleStatusBar) + "│\n")
 	sb.WriteString(components.FrameSep(inner) + "\n")
-	sb.WriteString("│" + components.FitCell(hint, inner, components.StyleStatusBar) + "│\n")
+	for _, line := range hints {
+		sb.WriteString("│" + components.FitCell(line, inner, components.StyleStatusBar) + "│\n")
+	}
 	sb.WriteString(components.FrameBottom(inner))
 	return sb.String()
+}
+
+func frameHintLines(hint string, width int) []string {
+	return strings.Split(ansi.Wrap(hint, width, ""), "\n")
+}
+
+func bodyRows(height int, hints []string) int {
+	return maxInt(1, maxInt(10, height)-5-len(hints))
 }
 
 func maxInt(a, b int) int {

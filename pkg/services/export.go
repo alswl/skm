@@ -1,7 +1,6 @@
 package services
 
 import (
-	"fmt"
 	"os/exec"
 	"sort"
 	"strings"
@@ -39,7 +38,7 @@ func (s *Services) Export() (*ExportResult, error) {
 	repo := s.repoOrigin()
 	if repo == "" {
 		return nil, common.WithExitCode(
-			fmt.Errorf("export: the repository has no git origin; use --repo to provide one"), common.ExitError)
+			common.Diagnosticf("export.origin", "export: the repository has no git origin; use --repo to provide one"), common.ExitError)
 	}
 
 	targetSet := map[string]bool{}

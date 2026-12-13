@@ -29,9 +29,9 @@ var targetValidateCmd = &cobra.Command{
 		} else {
 			for _, r := range rep.Results {
 				if r.OK {
-					fmt.Fprintf(cmd.OutOrStdout(), "%-16s ok (%s)\n", r.Name, r.PathState)
+					fmt.Fprintf(cmd.OutOrStdout(), startupTranslation.Text("%-16s ok (%s)\n"), r.Name, r.PathState)
 				} else {
-					fmt.Fprintf(cmd.OutOrStdout(), "%-16s FAILED: %s\n", r.Name, *r.Error)
+					fmt.Fprintf(cmd.OutOrStdout(), startupTranslation.Text("%-16s FAILED: %s\n"), r.Name, *r.Error)
 				}
 			}
 		}

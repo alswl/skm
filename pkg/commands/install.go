@@ -48,7 +48,7 @@ func printInstallReport(cmd *cobra.Command, r *services.InstallResult) error {
 		if r.DryRun {
 			verb = "would " + verb
 		}
-		fmt.Fprintf(cmd.OutOrStdout(), "%s %q -> %s (%s)\n", verb, r.Name, res.Target, res.Status)
+		fmt.Fprintf(cmd.OutOrStdout(), "%s %q -> %s (%s)\n", startupTranslation.Text(verb), r.Name, res.Target, startupTranslation.Text(string(res.Status)))
 	}
 	return nil
 }

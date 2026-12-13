@@ -46,7 +46,7 @@ type locationAppliedMsg struct {
 
 func (m *model) openLocation(location *installationLocationState) {
 	m.location = location
-	m.picker = &pages.Picker{Title: "installation location", Prelude: "Checking declaration coverage…", Single: true, OnCancel: func() {
+	m.picker = &pages.Picker{Title: m.translation.Text("installation location"), Prelude: m.translation.Text("Checking declaration coverage…"), Single: true, OnCancel: func() {
 		m.location = nil
 		if location.back != nil {
 			location.back()
@@ -76,24 +76,24 @@ func (m *model) acceptLocationCoverage(msg locationCoverageMsg) {
 	}
 	switch {
 	case msg.err != nil:
-		prelude += "\nCoverage could not be fully verified: " + strings.ReplaceAll(msg.err.Error(), "\n", " · ")
+		prelude += m.translation.Text("\nCoverage could not be fully verified: ") + strings.ReplaceAll(msg.err.Error(), "\n", " · ")
 	case len(msg.items) > 0:
-		prelude += fmt.Sprintf("\n%d covering declarations · selected link remains covered by a declaration", len(msg.items))
+		prelude += m.translation.Format("\n%d covering declarations · selected link remains covered by a declaration", len(msg.items))
 	default:
-		prelude += "\nNo covering declarations"
+		prelude += m.translation.Text("\nNo covering declarations")
 	}
-	options := []pages.PickerItem{{Label: "View location", Value: "view"}}
+	options := []pages.PickerItem{{Label: m.translation.Text("View location"), Value: "view"}}
 	for i, declaration := range msg.items {
-		options = append(options, pages.PickerItem{Label: "View declaration · " + installationDeclarationLabel(declaration), Value: strconv.Itoa(i)})
+		options = append(options, pages.PickerItem{Label: m.translation.Text("View declaration · ") + installationDeclarationLabel(declaration), Value: strconv.Itoa(i)})
 	}
 	if len(msg.items) == 0 && msg.err == nil && item.Status == "installed" && item.Skill != "" {
-		options = append(options, pages.PickerItem{Label: "Preview unlink", Value: "unlink"})
+		options = append(options, pages.PickerItem{Label: m.translation.Text("Preview unlink"), Value: "unlink"})
 	}
 	if len(msg.items) == 0 && msg.err == nil && item.Status == "installed" && item.Skill != "" {
-		options = append(options, pages.PickerItem{Label: "Capture existing installation", Value: "capture"})
+		options = append(options, pages.PickerItem{Label: m.translation.Text("Capture existing installation"), Value: "capture"})
 	}
 	if location.repair != nil {
-		options = append(options, pages.PickerItem{Label: "Preview repair", Value: "repair"})
+		options = append(options, pages.PickerItem{Label: m.translation.Text("Preview repair"), Value: "repair"})
 	}
 	m.picker = &pages.Picker{Title: title, Prelude: prelude, Single: true, Hint: "enter select  esc back", Items: options, OnCancel: func() {
 		m.location = nil
@@ -134,7 +134,7 @@ func (m *model) previewLocationCapture(location *installationLocationState) {
 		plan, err := svc.PlanMachineCapture(item.Directory, item.Target, item.Path)
 		result.err = err
 		if err == nil {
-			result.prompt = fmt.Sprintf("Capture %s for %s at %s? Existing link is kept.", plan.Install.Skill, plan.Target, plan.Path)
+			result.prompt = m.translation.Format("Capture %s for %s at %s? Existing link is kept.", plan.Install.Skill, plan.Target, plan.Path)
 			result.apply = func(ctx context.Context) error { return svc.ApplyMachineCapture(ctx, *plan) }
 		}
 		return result
@@ -151,7 +151,7 @@ func (m *model) previewLocationUnlink(location *installationLocationState) {
 		plan, err := svc.PlanMachineUnlink(item.Directory, item.Target, item.Path)
 		result.err = err
 		if err == nil {
-			result.prompt = unlinkPrompt(*plan)
+			result.prompt = m.unlinkPrompt(*plan)
 			result.apply = func(ctx context.Context) error { return svc.ApplyMachineUnlink(ctx, *plan) }
 		}
 		return result
@@ -160,11 +160,11 @@ func (m *model) previewLocationUnlink(location *installationLocationState) {
 
 func (m *model) openLocationDeclaration(coverage locationCoverageMsg, declaration common.Installation) {
 	location := coverage.location
-	items := []pages.PickerItem{{Label: "Drop this declaration", Value: "drop"}}
+	items := []pages.PickerItem{{Label: m.translation.Text("Drop this declaration"), Value: "drop"}}
 	if declaration.Scope.Kind == "tag" && location.item.Directory != "" {
-		items = append([]pages.PickerItem{{Label: "Exclude current directory", Value: "exit"}}, items...)
+		items = append([]pages.PickerItem{{Label: m.translation.Text("Exclude current directory"), Value: "exit"}}, items...)
 	}
-	m.picker = &pages.Picker{Title: "installation declaration", Prelude: installationDeclarationLabel(declaration), Hint: "enter preview  esc back", Single: true, Items: items, OnCancel: func() {
+	m.picker = &pages.Picker{Title: m.translation.Text("installation declaration"), Prelude: installationDeclarationLabel(declaration), Hint: "enter preview  esc back", Single: true, Items: items, OnCancel: func() {
 		m.acceptLocationCoverage(coverage)
 	}, OnConfirm: func(selected []pages.PickerItem) {
 		if len(selected) > 0 && m.location == location {
@@ -192,12 +192,12 @@ func (m *model) previewLocationDeclaration(coverage locationCoverageMsg, declara
 			if len(plan.Remaining) > 0 {
 				keep = strings.Join(plan.Remaining, ", ")
 			}
-			result.prompt = fmt.Sprintf("Change %s?\nExclude: %s\nKeep: %s\nFuture tag members require an explicit directory declaration.\nLinks stay in place.", installationDeclarationLabel(declaration), plan.Directory, keep)
+			result.prompt = m.translation.Format("Change %s?\nExclude: %s\nKeep: %s\nFuture tag members require an explicit directory declaration.\nLinks stay in place.", installationDeclarationLabel(declaration), plan.Directory, keep)
 			var coverage []string
 			for _, item := range plan.Coverage {
 				coverage = append(coverage, installationDeclarationLabel(item))
 			}
-			result.prompt += fmt.Sprintf("\n%d other declarations cover this slot.", len(coverage))
+			result.prompt += m.translation.Format("\n%d other declarations cover this slot.", len(coverage))
 			if plan.CoverageGap != "" {
 				coverage = append(coverage, plan.CoverageGap)
 				result.prompt += " Some sources could not be verified."
@@ -229,7 +229,7 @@ func (m *model) acceptLocationPreview(msg locationPreviewMsg) {
 		back = func() { m.openLocation(msg.location) }
 	}
 	if msg.err != nil {
-		m.setStatus(msg.err.Error())
+		m.setStatus(m.translation.Error(msg.err))
 		back()
 		return
 	}
@@ -255,7 +255,7 @@ func (m *model) acceptLocationApplied(msg locationAppliedMsg) tea.Cmd {
 		refresh = location.refresh()
 	}
 	if msg.err != nil {
-		m.setStatus(msg.err.Error())
+		m.setStatus(m.translation.Error(msg.err))
 		m.openLocation(location)
 		return refresh
 	}
@@ -269,7 +269,7 @@ func (m *model) acceptLocationApplied(msg locationAppliedMsg) tea.Cmd {
 }
 
 func (m *model) locationBusy(message string, cancel func()) {
-	picker := &pages.Picker{Title: "installation location", Prelude: message, Single: true}
+	picker := &pages.Picker{Title: m.translation.Text("installation location"), Prelude: message, Single: true}
 	picker.OnConfirm = func([]pages.PickerItem) { m.picker = picker }
 	picker.OnCancel = func() {
 		if cancel != nil {

@@ -1,8 +1,9 @@
 package services
 
 import (
-	"fmt"
 	"sort"
+
+	"github.com/alswl/skm/skm/pkg/common"
 )
 
 // SelectMachineDirectories selects registered directories by tag union.
@@ -10,7 +11,7 @@ import (
 func (s *Services) SelectMachineDirectories(tags []string) ([]MachineDirectoryInfo, error) {
 	for _, tag := range tags {
 		if !directoryIDPattern.MatchString(tag) {
-			return nil, fmt.Errorf("invalid tag %q", tag)
+			return nil, common.Diagnosticf("directory.tag_invalid", "invalid tag %q", tag)
 		}
 	}
 	directories, err := s.ListDirectories()

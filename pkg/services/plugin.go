@@ -57,17 +57,17 @@ func (s *Services) PluginDir() string {
 func (s *Services) PluginAdd(source, kind, name string, force bool) (*PluginInfo, error) {
 	abs, err := filepath.Abs(source)
 	if err != nil {
-		return nil, common.WithExitCode(fmt.Errorf("plugin add: %w", err), common.ExitError)
+		return nil, common.WithExitCode(common.Diagnosticf("plugin.add", "plugin add: %w", err), common.ExitError)
 	}
 	fi, err := os.Stat(abs)
 	if err != nil {
-		return nil, common.WithExitCode(fmt.Errorf("plugin add: %w", err), common.ExitError)
+		return nil, common.WithExitCode(common.Diagnosticf("plugin.add", "plugin add: %w", err), common.ExitError)
 	}
 	if fi.IsDir() {
-		return nil, common.WithExitCode(fmt.Errorf("plugin add: %s is a directory; point at the plugin executable itself", abs), common.ExitError)
+		return nil, common.WithExitCode(common.Diagnosticf("plugin.directory", "plugin add: %s is a directory; point at the plugin executable itself", abs), common.ExitError)
 	}
 	if !plugins.IsExecutable(abs) {
-		return nil, common.WithExitCode(fmt.Errorf("plugin add: %s is not executable; chmod +x it first", abs), common.ExitError)
+		return nil, common.WithExitCode(common.Diagnosticf("plugin.executable", "plugin add: %s is not executable; chmod +x it first", abs), common.ExitError)
 	}
 	if kind == "" {
 		if kind, err = inferPluginKind(abs); err != nil {
@@ -76,7 +76,7 @@ func (s *Services) PluginAdd(source, kind, name string, force bool) (*PluginInfo
 	}
 	sub, ok := pluginKindDirs[kind]
 	if !ok {
-		return nil, common.WithExitCode(fmt.Errorf("plugin add: unknown kind %q (want provider or target)", kind), common.ExitError)
+		return nil, common.WithExitCode(common.Diagnosticf("plugin.kind", "plugin add: unknown kind %q (want provider or target)", kind), common.ExitError)
 	}
 	if name == "" {
 		name = filepath.Base(abs)
@@ -84,19 +84,19 @@ func (s *Services) PluginAdd(source, kind, name string, force bool) (*PluginInfo
 
 	dir := filepath.Join(s.PluginDir(), sub)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return nil, common.WithExitCode(fmt.Errorf("plugin add: %w", err), common.ExitError)
+		return nil, common.WithExitCode(common.Diagnosticf("plugin.add", "plugin add: %w", err), common.ExitError)
 	}
 	dest := filepath.Join(dir, name)
 	if _, err := os.Lstat(dest); err == nil {
 		if !force {
-			return nil, common.WithExitCode(fmt.Errorf("plugin add: %s already exists; pass --force to replace it", dest), common.ExitError)
+			return nil, common.WithExitCode(common.Diagnosticf("plugin.occupied", "plugin add: %s already exists; pass --force to replace it", dest), common.ExitError)
 		}
 		if err := os.Remove(dest); err != nil {
-			return nil, common.WithExitCode(fmt.Errorf("plugin add: %w", err), common.ExitError)
+			return nil, common.WithExitCode(common.Diagnosticf("plugin.add", "plugin add: %w", err), common.ExitError)
 		}
 	}
 	if err := os.Symlink(abs, dest); err != nil {
-		return nil, common.WithExitCode(fmt.Errorf("plugin add: %w", err), common.ExitError)
+		return nil, common.WithExitCode(common.Diagnosticf("plugin.add", "plugin add: %w", err), common.ExitError)
 	}
 	info := &PluginInfo{Name: name, Kind: kind, Path: dest, Source: abs, Broken: false}
 	if kind == "target" {
@@ -241,16 +241,16 @@ func (s *Services) PluginRemove(name, kind string, force bool) (*PluginInfo, err
 	}
 	switch {
 	case len(found) == 0:
-		return nil, common.WithExitCode(fmt.Errorf("plugin remove: %q not found in %s", name, s.PluginDir()), common.ExitError)
+		return nil, common.WithExitCode(common.Diagnosticf("plugin.remove_missing", "plugin remove: %q not found in %s", name, s.PluginDir()), common.ExitError)
 	case len(found) > 1:
-		return nil, common.WithExitCode(fmt.Errorf("plugin remove: %q is both a provider and a target; pass --kind", name), common.ExitError)
+		return nil, common.WithExitCode(common.Diagnosticf("plugin.remove_ambiguous", "plugin remove: %q is both a provider and a target; pass --kind", name), common.ExitError)
 	}
 	p := found[0]
 	if p.Source == "" && !force {
-		return nil, common.WithExitCode(fmt.Errorf("plugin remove: %s is a regular file, not a link; pass --force to delete it", p.Path), common.ExitError)
+		return nil, common.WithExitCode(common.Diagnosticf("plugin.remove_file", "plugin remove: %s is a regular file, not a link; pass --force to delete it", p.Path), common.ExitError)
 	}
 	if err := os.Remove(p.Path); err != nil {
-		return nil, common.WithExitCode(fmt.Errorf("plugin remove: %w", err), common.ExitError)
+		return nil, common.WithExitCode(common.Diagnosticf("plugin.remove", "plugin remove: %w", err), common.ExitError)
 	}
 	return &p, nil
 }
@@ -264,5 +264,5 @@ func inferPluginKind(abs string) (string, error) {
 			return kind, nil
 		}
 	}
-	return "", fmt.Errorf("plugin add: cannot tell whether %s is a provider or a target; pass --kind", abs)
+	return "", common.Diagnosticf("plugin.unknown_kind", "plugin add: cannot tell whether %s is a provider or a target; pass --kind", abs)
 }

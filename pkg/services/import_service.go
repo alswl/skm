@@ -2,7 +2,6 @@ package services
 
 import (
 	"context"
-	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -47,10 +46,10 @@ func (s *Services) Import(ctx context.Context, source string, opts ImportOptions
 		return nil, common.WithExitCode(err, common.ExitError)
 	}
 	if opts.Kind == "skill" && kind != common.KindSkill {
-		return nil, common.WithExitCode(fmt.Errorf("import: --kind skill but source is a %s", kind), common.ExitError)
+		return nil, common.WithExitCode(common.Diagnosticf("import.skill_kind", "import: --kind skill but source is a %s", kind), common.ExitError)
 	}
 	if opts.Kind == "command" && kind != common.KindCommand {
-		return nil, common.WithExitCode(fmt.Errorf("import: --kind command but source is a %s", kind), common.ExitError)
+		return nil, common.WithExitCode(common.Diagnosticf("import.command_kind", "import: --kind command but source is a %s", kind), common.ExitError)
 	}
 
 	if opts.DryRun {
@@ -78,17 +77,17 @@ func (s *Services) Import(ctx context.Context, source string, opts ImportOptions
 func (s *Services) ClaimSkill(ctx context.Context, source string) (*ImportResult, error) {
 	abs, err := filepath.Abs(source)
 	if err != nil {
-		return nil, common.WithExitCode(fmt.Errorf("claim: resolve source: %w", err), common.ExitError)
+		return nil, common.WithExitCode(common.Diagnosticf("import.claim_resolve", "claim: resolve source: %w", err), common.ExitError)
 	}
 	if _, inside := repoRelative(abs, s.Cfg.Root); !inside {
-		return nil, common.WithExitCode(fmt.Errorf("claim: %q is outside repository %q", source, s.Cfg.Root), common.ExitError)
+		return nil, common.WithExitCode(common.Diagnosticf("import.claim_outside", "claim: %q is outside repository %q", source, s.Cfg.Root), common.ExitError)
 	}
 	kind, _, err := s.Repo.ProbeStaged(abs)
 	if err != nil {
 		return nil, common.WithExitCode(err, common.ExitError)
 	}
 	if kind != common.KindSkill {
-		return nil, common.WithExitCode(fmt.Errorf("claim: %q is a %s, not a skill", source, kind), common.ExitError)
+		return nil, common.WithExitCode(common.Diagnosticf("import.claim_kind", "claim: %q is a %s, not a skill", source, kind), common.ExitError)
 	}
 	res, err := s.Repo.ImportStaged(ctx, abs, "self-build", "", false, nil)
 	if err != nil {
@@ -107,7 +106,7 @@ func (s *Services) resolveSource(ctx context.Context, source, providerID string)
 	localSource := isLocalSource(source)
 	if localSource && isManagedRepositoryEntry(source, s.Cfg.Root) {
 		return "", "", "", nil, cleanup, common.WithExitCode(
-			fmt.Errorf("import: local source %q is inside target repository %q; use install, move, or claim instead", source, s.Cfg.Root),
+			common.Diagnosticf("import.local_inside", "import: local source %q is inside target repository %q; use install, move, or claim instead", source, s.Cfg.Root),
 			common.ExitObject)
 	}
 	// A local source is borrowed from the caller, never acquired into a temp
@@ -120,14 +119,14 @@ func (s *Services) resolveSource(ctx context.Context, source, providerID string)
 	if providerID != "" {
 		p := s.Registry.Get(providerID)
 		if p == nil {
-			return "", "", "", nil, cleanup, common.WithExitCode(fmt.Errorf("import: unknown provider %q", providerID), common.ExitError)
+			return "", "", "", nil, cleanup, common.WithExitCode(common.Diagnosticf("import.provider", "import: unknown provider %q", providerID), common.ExitError)
 		}
 		return s.fetchProvider(ctx, p, source)
 	}
 	p := s.Registry.Match(source)
 	if p == nil {
 		return "", "", "", nil, cleanup, common.WithExitCode(
-			fmt.Errorf("import: no provider can handle %q", source), common.ExitError)
+			common.Diagnosticf("import.unsupported", "import: no provider can handle %q", source), common.ExitError)
 	}
 	return s.fetchProvider(ctx, p, source)
 }

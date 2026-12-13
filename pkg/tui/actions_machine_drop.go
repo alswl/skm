@@ -59,7 +59,7 @@ func (m *model) acceptMachineDeclarations(msg machineDeclarationsMsg) {
 					}
 				}
 			}
-			scope += fmt.Sprintf(" (%d directories)", count)
+			scope += m.translation.Format(" (%d directories)", count)
 		}
 		items = append(items, pages.PickerItem{Label: fmt.Sprintf("%s  %s  %s", install.Skill, install.Target, scope), Value: fmt.Sprint(i)})
 	}
@@ -67,7 +67,7 @@ func (m *model) acceptMachineDeclarations(msg machineDeclarationsMsg) {
 		m.setStatus("no installation declarations")
 		return
 	}
-	m.picker = &pages.Picker{Title: "drop declaration", Hint: "enter select  esc cancel", Single: true, Items: items, OnConfirm: func(selected []pages.PickerItem) {
+	m.picker = &pages.Picker{Title: m.translation.Text("drop declaration"), Hint: "enter select  esc cancel", Single: true, Items: items, OnConfirm: func(selected []pages.PickerItem) {
 		if len(selected) == 0 || !m.machine.open || msg.sequence != m.machine.sequence {
 			return
 		}
@@ -98,7 +98,7 @@ func (m *model) acceptMachineDropPlan(msg machineDropPlanMsg) {
 		return
 	}
 	plan := *msg.plan
-	m.confirm = &pages.Confirm{Prompt: fmt.Sprintf("Drop %s / %s / %s:%s? Links stay in place.", plan.Install.Skill, plan.Install.Target, plan.Install.Scope.Kind, plan.Install.Scope.Name), OnYes: func() {
+	m.confirm = &pages.Confirm{Prompt: m.translation.Format("Drop %s / %s / %s:%s? Links stay in place.", plan.Install.Skill, plan.Install.Target, plan.Install.Scope.Kind, plan.Install.Scope.Name), OnYes: func() {
 		if !m.machine.open || msg.sequence != m.machine.sequence {
 			return
 		}

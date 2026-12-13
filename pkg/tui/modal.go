@@ -95,6 +95,10 @@ func (m *model) handleConfirmKey(msg tea.KeyMsg) tea.Cmd {
 		m.confirm.DiffOffset++
 	case m.confirm.ShowDiff && key.Matches(msg, m.keys.MoveUp):
 		m.confirm.DiffOffset--
+	case key.Matches(msg, m.keys.MoveDown):
+		m.confirm.PromptOffset++
+	case key.Matches(msg, m.keys.MoveUp):
+		m.confirm.PromptOffset--
 	case key.Matches(msg, m.keys.Yes), key.Matches(msg, m.keys.Enter):
 		onYes := m.confirm.OnYes
 		m.confirm = nil
@@ -113,17 +117,17 @@ func (m *model) handleConfirmKey(msg tea.KeyMsg) tea.Cmd {
 
 // pickerView renders the active picker as a full-screen framed page.
 func (m model) pickerView() string {
-	return pages.PickerView(m.width, m.height, m.status, m.picker)
+	return pages.LocalizedPickerView(m.width, m.height, m.status, m.picker, m.translation)
 }
 
 // confirmView renders the active confirmation as a full-screen framed page.
 func (m model) confirmView() string {
-	return pages.ConfirmView(m.width, m.height, m.status, m.confirm)
+	return pages.LocalizedConfirmView(m.width, m.height, m.status, m.confirm, m.translation)
 }
 
 // framedPage forwards to pages.FramedPage, keeping the remaining root-side
 // callers (tasks/targets views, until they move to pages themselves) working
 // unchanged.
 func (m model) framedPage(title, body, hint string) string {
-	return pages.FramedPage(m.width, m.height, title, body, m.status, hint)
+	return pages.FramedPage(m.width, m.height, m.translation.Text(title), body, m.status, m.translation.Text(hint))
 }

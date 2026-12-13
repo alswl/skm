@@ -29,7 +29,7 @@ var forkCmd = &cobra.Command{
 		if flagJSON {
 			return printJSON(cmd, result)
 		}
-		fmt.Fprintf(cmd.OutOrStdout(), "%s %q -> %s\n", result.Action, result.Name, result.ActivePath)
+		fmt.Fprintf(cmd.OutOrStdout(), "%s %q -> %s\n", startupTranslation.Text(result.Action), result.Name, result.ActivePath)
 		return nil
 	},
 }

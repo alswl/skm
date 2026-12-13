@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"os"
 
+	"github.com/alswl/skm/skm/pkg/common"
+
 	"github.com/alswl/skm/skm/pkg/engines"
 	"github.com/spf13/cobra"
 )
@@ -16,7 +18,7 @@ var initCmd = &cobra.Command{
 	RunE: func(cmd *cobra.Command, args []string) error {
 		path, err := os.Getwd()
 		if err != nil {
-			return fmt.Errorf("init: determine current directory: %w", err)
+			return common.Diagnosticf("repo.init_cwd", "init: determine current directory: %w", err)
 		}
 		if len(args) == 1 {
 			path = args[0]
@@ -28,7 +30,7 @@ var initCmd = &cobra.Command{
 		if flagJSON {
 			return printJSON(cmd, map[string]string{"root": root, "next": "skm import PATH --root " + root})
 		}
-		fmt.Fprintf(cmd.OutOrStdout(), "initialized skills repository at %s\nnext: skm import PATH --root %s\n", root, root)
+		fmt.Fprintf(cmd.OutOrStdout(), startupTranslation.Text("initialized skills repository at %s\nnext: skm import PATH --root %s\n"), root, root)
 		return nil
 	},
 }

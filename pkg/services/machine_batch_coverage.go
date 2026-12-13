@@ -1,7 +1,6 @@
 package services
 
 import (
-	"fmt"
 	"os"
 	"path/filepath"
 	"sort"
@@ -35,14 +34,14 @@ func (s *Services) machineBatchCoverage(doc config.InstallationsDocument, items 
 		}
 		entry, err := s.ResolveEntry(install.Skill)
 		if err != nil || entry == nil {
-			return nil, fmt.Errorf("cannot resolve potentially overlapping declaration %q", install.Skill)
+			return nil, common.Diagnosticf("directory.overlap_declaration", "cannot resolve potentially overlapping declaration %q", install.Skill)
 		}
 		paths := []string{}
 		switch install.Scope.Kind {
 		case "user":
 			_, target, err := s.machineUserRoot(install.Target)
 			if err != nil {
-				return nil, fmt.Errorf("cannot inspect potentially overlapping target %q: %w", install.Target, err)
+				return nil, common.Diagnosticf("directory.overlap_target", "cannot inspect potentially overlapping target %q: %w", install.Target, err)
 			}
 			paths = append(paths, filepath.Join(target, entry.Name))
 		case "directory", "tag":
@@ -56,7 +55,7 @@ func (s *Services) machineBatchCoverage(doc config.InstallationsDocument, items 
 					path := filepath.Join(directory.Path, subdir, "skills", entry.Name)
 					parent, err := filepath.EvalSymlinks(filepath.Dir(path))
 					if err != nil && !os.IsNotExist(err) {
-						return nil, fmt.Errorf("cannot inspect declaration for directory %q: %w", directory.ID, err)
+						return nil, common.Diagnosticf("directory.inspect_declaration", "cannot inspect declaration for directory %q: %w", directory.ID, err)
 					}
 					if err == nil {
 						path = filepath.Join(parent, entry.Name)

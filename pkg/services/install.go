@@ -2,7 +2,6 @@ package services
 
 import (
 	"context"
-	"fmt"
 
 	"github.com/alswl/skm/skm/pkg/common"
 	"github.com/alswl/skm/skm/pkg/dal"
@@ -39,13 +38,13 @@ func (s *Services) Uninstall(ctx context.Context, name string, opts InstallOptio
 func (s *Services) runInstall(ctx context.Context, action, name string, opts InstallOptions) (*InstallResult, error) {
 	entry, err := s.ResolveEntry(name)
 	if err != nil {
-		return nil, fmt.Errorf("%s: %w", action, err)
+		return nil, common.Diagnosticf("install.generic", "%s: %w", action, err)
 	}
 	if entry == nil {
-		return nil, common.WithExitCode(fmt.Errorf("%s: entry %q not found", action, name), common.ExitObject)
+		return nil, common.WithExitCode(common.Diagnosticf("install.not_found", "%s: entry %q not found", action, name), common.ExitObject)
 	}
 	if entry.Status != common.StatusActive {
-		return nil, common.WithExitCode(fmt.Errorf("%s: entry %q is %s; only active entries can be %sed", action, name, entry.Status, action), common.ExitObject)
+		return nil, common.WithExitCode(common.Diagnosticf("install.inactive", "%s: entry %q is %s; only active entries can be %sed", action, name, entry.Status, action), common.ExitObject)
 	}
 	targets, err := s.selectTargets(entry, opts.Targets)
 	if err != nil {
@@ -100,13 +99,13 @@ func (s *Services) runInstall(ctx context.Context, action, name string, opts Ins
 func (s *Services) RemoveForeign(ctx context.Context, name string, targets []string) (*InstallResult, error) {
 	entry, err := s.ResolveEntry(name)
 	if err != nil {
-		return nil, fmt.Errorf("remove-foreign: %w", err)
+		return nil, common.Diagnosticf("install.foreign_error", "remove-foreign: %w", err)
 	}
 	if entry == nil {
-		return nil, common.WithExitCode(fmt.Errorf("remove-foreign: entry %q not found", name), common.ExitObject)
+		return nil, common.WithExitCode(common.Diagnosticf("install.foreign_missing", "remove-foreign: entry %q not found", name), common.ExitObject)
 	}
 	if entry.Status != common.StatusActive {
-		return nil, common.WithExitCode(fmt.Errorf("remove-foreign: entry %q is %s; only active entries can be managed", name, entry.Status), common.ExitObject)
+		return nil, common.WithExitCode(common.Diagnosticf("install.foreign_inactive", "remove-foreign: entry %q is %s; only active entries can be managed", name, entry.Status), common.ExitObject)
 	}
 	sel, err := s.selectTargets(entry, targets)
 	if err != nil {
@@ -144,7 +143,7 @@ func (s *Services) selectTargets(entry *common.Entry, names []string) ([]common.
 	}
 	for _, t := range targets {
 		if !s.Installer.Matches(entry, t) {
-			return nil, common.WithExitCode(fmt.Errorf("target %q does not accept a %s entry", t.Name, entry.Kind), common.ExitError)
+			return nil, common.WithExitCode(common.Diagnosticf("install.incompatible", "target %q does not accept a %s entry", t.Name, entry.Kind), common.ExitError)
 		}
 	}
 	return targets, nil

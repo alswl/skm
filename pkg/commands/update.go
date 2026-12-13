@@ -28,7 +28,7 @@ var updateCmd = &cobra.Command{
 		if !result.Changed {
 			verb = "current"
 		}
-		fmt.Fprintf(cmd.OutOrStdout(), "%s (%s)\n", verb, result.After)
+		fmt.Fprintf(cmd.OutOrStdout(), "%s (%s)\n", startupTranslation.Text(verb), result.After)
 		return nil
 	},
 }

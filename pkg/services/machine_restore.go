@@ -5,7 +5,6 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
-	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -51,7 +50,7 @@ func (s *Services) planMachineRestoreScoped(request MachineRestoreRequest, inclu
 	request.Directories = machineUniqueStrings(request.Directories)
 	request.Tags = machineUniqueStrings(request.Tags)
 	if (request.User && (len(request.Tags) != 0 || len(request.Directories) != 0)) || (len(request.Tags) != 0 && len(request.Directories) != 0) {
-		return nil, fmt.Errorf("select one restore scope type")
+		return nil, common.Diagnosticf("machine.restore.scope", "select one restore scope type")
 	}
 	manifest, _, err := s.machineFiles()
 	if err != nil {
@@ -75,7 +74,7 @@ func (s *Services) planMachineRestoreScoped(request MachineRestoreRequest, inclu
 	} else if len(request.Directories) != 0 {
 		for _, id := range request.Directories {
 			if _, ok := doc.Directories[id]; !ok {
-				return nil, fmt.Errorf("unknown directory %q", id)
+				return nil, common.Diagnosticf("machine.directory.unknown", "unknown directory %q", id)
 			}
 			plan.Selection = append(plan.Selection, id)
 		}
@@ -124,12 +123,12 @@ func (s *Services) planMachineRestoreScoped(request MachineRestoreRequest, inclu
 				}
 			}
 		default:
-			return nil, fmt.Errorf("invalid declaration scope %q", declaration.Scope.Kind)
+			return nil, common.Diagnosticf("machine.restore.invalid_scope", "invalid declaration scope %q", declaration.Scope.Kind)
 		}
 		batch, err := s.PlanMachineBatch(batchRequest)
 		if err != nil {
 			unresolved[filepath.Base(declaration.Skill)] = true
-			batch = &MachineBatchPlan{Action: "add", Version: 1, Request: batchRequest, Items: []common.InstallationPlanItem{{Directory: declaration.Scope.Name, Target: declaration.Target, Skill: declaration.Skill, Status: "error", Error: err.Error()}}}
+			batch = &MachineBatchPlan{Action: "add", Version: 1, Request: batchRequest, Items: []common.InstallationPlanItem{{Directory: declaration.Scope.Name, Target: declaration.Target, Skill: declaration.Skill, Status: "error", Error: err.Error(), Diagnostic: err}}}
 		}
 		plan.Plans = append(plan.Plans, *batch)
 		plan.Declarations = append(plan.Declarations, declaration)
@@ -151,9 +150,11 @@ func (s *Services) planMachineRestoreScoped(request MachineRestoreRequest, inclu
 		for j := range plan.Plans[i].Items {
 			item := &plan.Plans[i].Items[j]
 			if len(claims[item.Path]) > 1 {
-				item.Status, item.Error = "conflict", "multiple skills select this location"
+				item.Status = "conflict"
+				item.SetDiagnostic(common.Diagnosticf("plan.scope_conflict", "multiple skills select this location"))
 			} else if item.Path != "" && unresolved[filepath.Base(item.Path)] {
-				item.Status, item.Error = "conflict", "an unresolved declaration may select this location"
+				item.Status = "conflict"
+				item.SetDiagnostic(common.Diagnosticf("plan.unresolved", "an unresolved declaration may select this location"))
 			}
 		}
 	}
@@ -228,7 +229,7 @@ func (s *Services) ApplyMachineRestore(ctx context.Context, selected MachineRest
 		return nil, err
 	}
 	if selected.Action != "restore" || selected.Version != 1 || selected.Digest != current.Digest {
-		return nil, fmt.Errorf("installation plan is stale; create a new preview")
+		return nil, common.Diagnosticf("plan.stale", "installation plan is stale; create a new preview")
 	}
 	result := &MachineBatchResult{Items: []common.InstallationPlanItem{}}
 	seen := make(map[string]bool)

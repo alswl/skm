@@ -53,7 +53,7 @@ func (m *model) fixSelected() {
 	}
 	entry := m.filtered[m.cursor]
 	if entry.Status != common.StatusActive {
-		m.setStatus(fmt.Sprintf("%s is %s; nothing to fix", entry.Name, entry.Status))
+		m.setStatus(m.translation.Format("%s is %s; nothing to fix", entry.Name, entry.Status))
 		return
 	}
 	broken := m.fixableTargets(entry)
@@ -93,14 +93,14 @@ func (m *model) showOrphanDanglingConfirmation(preview orphanDanglingPreview) {
 	for i, item := range preview.items {
 		labels[i] = fmt.Sprintf("%s (%s)", item.Name, item.TargetName)
 	}
-	m.confirm = &pages.Confirm{Prompt: fmt.Sprintf("Fix %d orphan dangling install(s)? This removes only invalid links: %s", len(preview.items), strings.Join(labels, ", ")), OnYes: func() {
-		m.submitJob(fmt.Sprintf("fix %d orphan dangling install(s)", len(preview.items)), func(ctx context.Context) (any, error) {
+	m.confirm = &pages.Confirm{Prompt: m.translation.Format("Fix %d orphan dangling install(s)? This removes only invalid links: %s", len(preview.items), strings.Join(labels, ", ")), OnYes: func() {
+		m.submitJob(m.translation.Format("fix %d orphan dangling install(s)", len(preview.items)), func(ctx context.Context) (any, error) {
 			for _, item := range preview.items {
 				if err := m.svc.CleanDangling(ctx, item); err != nil {
 					return nil, err
 				}
 			}
-			return fmt.Sprintf("fixed %d orphan dangling install(s)", len(preview.items)), nil
+			return m.translation.Format("fixed %d orphan dangling install(s)", len(preview.items)), nil
 		})
 	}}
 }
@@ -120,7 +120,7 @@ func (m *model) prepareFixPreview(ctx context.Context, entry *common.Entry, ref 
 		}
 		diff, err := m.svc.Installer.Diff(ctx, entry, target)
 		if err != nil {
-			parts = append(parts, fmt.Sprintf("%s: target plugin did not provide a diff: %v", targetName, err))
+			parts = append(parts, m.translation.Format("%s: target plugin did not provide a diff: %v", targetName, err))
 			continue
 		}
 		parts = append(parts, fmt.Sprintf("%s:\n%s", targetName, diff))
@@ -140,7 +140,7 @@ func (m *model) installState(path, target string) common.InstallState {
 // showFixConfirmation is called only after prepareFixPreview completed, so
 // the confirmation can offer a diff without blocking terminal input.
 func (m *model) showFixConfirmation(preview fixPreview) {
-	prompt := fmt.Sprintf("Fix %s? This will replace with managed installs: %s", preview.name, strings.Join(preview.targets, ", "))
+	prompt := m.translation.Format("Fix %s? This will replace with managed installs: %s", preview.name, strings.Join(preview.targets, ", "))
 	if preview.diff != "" {
 		prompt += ". Review the diff before applying."
 	}
@@ -151,7 +151,7 @@ func (m *model) showFixConfirmation(preview fixPreview) {
 			if err != nil {
 				return nil, err
 			}
-			return installStatusMessage("fix", name, result), nil
+			return localizedInstallStatusMessage("fix", name, result, m.translation), nil
 		})
 	}}
 }

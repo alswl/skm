@@ -67,7 +67,7 @@ func decodeMachineJSON(data []byte, out any) error {
 	var extra any
 	if err := dec.Decode(&extra); err != io.EOF {
 		if err == nil {
-			return fmt.Errorf("multiple JSON values")
+			return common.Diagnosticf("plan.json_multiple", "multiple JSON values")
 		}
 		return err
 	}
@@ -77,13 +77,13 @@ func decodeMachineJSON(data []byte, out any) error {
 func readMachinePlan(data []byte) (*machinePlanDocument, error) {
 	var plan machinePlanDocument
 	if err := decodeMachineJSON(data, &plan); err != nil {
-		return nil, fmt.Errorf("read plan: %w", err)
+		return nil, common.Diagnosticf("plan.read", "read plan: %w", err)
 	}
 	if plan.Version != 1 || len(plan.Request) == 0 || len(plan.Digest) != 64 {
-		return nil, fmt.Errorf("invalid installation plan version, request or digest")
+		return nil, common.Diagnosticf("plan.invalid", "invalid installation plan version, request or digest")
 	}
 	if _, err := hex.DecodeString(plan.Digest); err != nil {
-		return nil, fmt.Errorf("invalid installation plan digest: %w", err)
+		return nil, common.Diagnosticf("plan.invalid_digest", "invalid installation plan digest: %w", err)
 	}
 	return &plan, nil
 }
@@ -144,7 +144,7 @@ on Linux, unrecognized filesystem types are blocked during preview.`,
 					if status == "installed" {
 						status = "undeclared"
 					}
-					items = append(items, common.InstallationPlanItem{Directory: observation.Directory, Target: observation.Target, Skill: observation.Skill, Path: observation.Path, Status: status, Error: observation.Error})
+					items = append(items, common.InstallationPlanItem{Directory: observation.Directory, Target: observation.Target, Skill: observation.Skill, Path: observation.Path, Status: status, Error: observation.Error, Diagnostic: observation.Diagnostic})
 				}
 				doc, err := makeMachinePlan("restore", result.Digest, result.Request, items)
 				if err != nil {
@@ -153,10 +153,10 @@ on Linux, unrecognized filesystem types are blocked during preview.`,
 				if flagJSON {
 					return printJSON(cmd, doc)
 				}
-				fmt.Fprintf(cmd.OutOrStdout(), "%d declarations, %d installation locations\n", len(result.Plans), doc.Summary["total"])
+				fmt.Fprintf(cmd.OutOrStdout(), startupTranslation.Text("%d declarations, %d installation locations\n"), len(result.Plans), doc.Summary["total"])
 				for _, status := range []string{"install", "installed", "undeclared", "unignored", "conflict", "missing_path", "error", "recovery"} {
 					if doc.Summary[status] > 0 {
-						fmt.Fprintf(cmd.OutOrStdout(), "%s: %d\n", status, doc.Summary[status])
+						fmt.Fprintf(cmd.OutOrStdout(), "%s: %d\n", startupTranslation.Text(status), doc.Summary[status])
 					}
 				}
 				return nil
@@ -190,10 +190,10 @@ on Linux, unrecognized filesystem types are blocked during preview.`,
 				for _, item := range result.Items {
 					counts[item.Status]++
 				}
-				fmt.Fprintf(cmd.OutOrStdout(), "%d directories, %d installation locations\n", len(result.Directories), len(result.Items))
+				fmt.Fprintf(cmd.OutOrStdout(), startupTranslation.Text("%d directories, %d installation locations\n"), len(result.Directories), len(result.Items))
 				for _, status := range []string{"install", "installed", "unignored", "conflict", "missing_path", "error"} {
 					if counts[status] > 0 {
-						fmt.Fprintf(cmd.OutOrStdout(), "%s: %d\n", status, counts[status])
+						fmt.Fprintf(cmd.OutOrStdout(), "%s: %d\n", startupTranslation.Text(status), counts[status])
 					}
 				}
 				return nil
@@ -347,9 +347,9 @@ installation conflicts are reported without overwriting existing objects.`,
 					}
 				} else {
 					for _, item := range result.Items {
-						fmt.Fprintf(cmd.OutOrStdout(), "%s\t%s\t%s\t%s", item.Directory, item.Target, item.Skill, item.Status)
+						fmt.Fprintf(cmd.OutOrStdout(), "%s\t%s\t%s\t%s", item.Directory, item.Target, item.Skill, startupTranslation.Text(item.Status))
 						if item.Error != "" {
-							fmt.Fprintf(cmd.OutOrStdout(), "\t%s", item.Error)
+							fmt.Fprintf(cmd.OutOrStdout(), "\t%s", startupTranslation.ErrorText(item.Error, item.Diagnostic))
 						}
 						fmt.Fprintln(cmd.OutOrStdout())
 					}
@@ -376,9 +376,9 @@ installation conflicts are reported without overwriting existing objects.`,
 					}
 				} else {
 					for _, item := range result.Items {
-						fmt.Fprintf(cmd.OutOrStdout(), "%s\t%s\t%s\t%s", item.Directory, item.Target, item.Skill, item.Status)
+						fmt.Fprintf(cmd.OutOrStdout(), "%s\t%s\t%s\t%s", item.Directory, item.Target, item.Skill, startupTranslation.Text(item.Status))
 						if item.Error != "" {
-							fmt.Fprintf(cmd.OutOrStdout(), "\t%s", item.Error)
+							fmt.Fprintf(cmd.OutOrStdout(), "\t%s", startupTranslation.ErrorText(item.Error, item.Diagnostic))
 						}
 						fmt.Fprintln(cmd.OutOrStdout())
 					}
@@ -405,9 +405,9 @@ installation conflicts are reported without overwriting existing objects.`,
 					}
 				} else {
 					for _, item := range result.Items {
-						fmt.Fprintf(cmd.OutOrStdout(), "%s\t%s\t%s", item.Target, item.Path, item.Status)
+						fmt.Fprintf(cmd.OutOrStdout(), "%s\t%s\t%s", item.Target, item.Path, startupTranslation.Text(item.Status))
 						if item.Error != "" {
-							fmt.Fprintf(cmd.OutOrStdout(), "\t%s", item.Error)
+							fmt.Fprintf(cmd.OutOrStdout(), "\t%s", startupTranslation.ErrorText(item.Error, item.Diagnostic))
 						}
 						fmt.Fprintln(cmd.OutOrStdout())
 					}
@@ -427,7 +427,7 @@ installation conflicts are reported without overwriting existing objects.`,
 				single = common.InstallationPlanItem{Target: install.Target, Skill: install.Skill, Status: "dropped"}
 				err = svc.ApplyMachineDrop(cmd.Context(), selected)
 			default:
-				return common.WithExitCode(fmt.Errorf("unsupported plan action %q", doc.Action), common.ExitError)
+				return common.WithExitCode(common.Diagnosticf("plan.action_unsupported", "unsupported plan action %q", doc.Action), common.ExitError)
 			}
 			if err != nil {
 				single.Status, single.Error = "error", err.Error()
@@ -437,7 +437,7 @@ installation conflicts are reported without overwriting existing objects.`,
 					return printErr
 				}
 			} else if err == nil {
-				fmt.Fprintln(cmd.OutOrStdout(), "plan applied")
+				fmt.Fprintln(cmd.OutOrStdout(), startupTranslation.Text("plan applied"))
 			}
 			return common.WithExitCode(err, common.ExitObject)
 		},

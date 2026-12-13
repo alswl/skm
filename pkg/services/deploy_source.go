@@ -2,7 +2,6 @@ package services
 
 import (
 	"context"
-	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -47,10 +46,10 @@ func (s *Services) acquireDeploySource(ctx context.Context, opts DeployOptions) 
 			return nil, err
 		}
 		if !info.IsDir() {
-			return nil, fmt.Errorf("deploy: source must be a directory")
+			return nil, common.Diagnosticf("deploy.source_type", "deploy: source must be a directory")
 		}
 		if dal.IsDir(filepath.Join(path, "objects")) && dal.IsDir(filepath.Join(path, "refs")) && dal.PathExists(filepath.Join(path, "HEAD")) {
-			return nil, fmt.Errorf("deploy: bare Git repositories are unsupported; provide a working directory")
+			return nil, common.Diagnosticf("deploy.bare", "deploy: bare Git repositories are unsupported; provide a working directory")
 		}
 		return &deploySource{path: path, provider: "local", address: path, clone: "direct", cleanup: func() {}}, nil
 	} else if !os.IsNotExist(err) {
@@ -58,14 +57,14 @@ func (s *Services) acquireDeploySource(ctx context.Context, opts DeployOptions) 
 	}
 	// Explicit filesystem paths must never fall through to a network provider.
 	if filepath.IsAbs(address) || strings.HasPrefix(address, ".") || strings.HasPrefix(address, "~") {
-		return nil, fmt.Errorf("deploy: local source %q does not exist", address)
+		return nil, common.Diagnosticf("deploy.source_missing", "deploy: local source %q does not exist", address)
 	}
 	if opts.DryRun {
-		return nil, fmt.Errorf("deploy: --dry-run requires a local directory; remote acquisition would write temporary files")
+		return nil, common.Diagnosticf("deploy.dry_run_remote", "deploy: --dry-run requires a local directory; remote acquisition would write temporary files")
 	}
 	p := s.Registry.Match(address)
 	if p == nil {
-		return nil, fmt.Errorf("deploy: no provider for %q", address)
+		return nil, common.Diagnosticf("deploy.provider", "deploy: no provider for %q", address)
 	}
 	path, id, group, origin, cleanup, err := s.fetchProvider(ctx, p, address)
 	if err != nil {
@@ -81,11 +80,11 @@ func (s *Services) acquireDeploySource(ctx context.Context, opts DeployOptions) 
 	}
 	if id == "" || filepath.Base(id) != id || id == "." || id == ".." || strings.ContainsAny(id, `\/`) {
 		cleanup()
-		return nil, fmt.Errorf("deploy: unsafe provider id %q", id)
+		return nil, common.Diagnosticf("deploy.provider_id", "deploy: unsafe provider id %q", id)
 	}
 	if group != "" && !filepath.IsLocal(group) {
 		cleanup()
-		return nil, fmt.Errorf("deploy: unsafe provider group %q", group)
+		return nil, common.Diagnosticf("deploy.provider_group", "deploy: unsafe provider group %q", group)
 	}
 	return &deploySource{path: canonical, provider: id, group: group, address: origin.Address, clone: "cloned", cleanup: cleanup}, nil
 }
@@ -120,13 +119,13 @@ func discoverDeploySkills(root string, only []string) ([]*common.Entry, error) {
 			return err
 		}
 		if kind != common.KindSkill {
-			return fmt.Errorf("deploy: %q is not a skill", path)
+			return common.Diagnosticf("deploy.not_skill", "deploy: %q is not a skill", path)
 		}
 		if err = engines.ValidateSkillName(name); err != nil {
 			return err
 		}
 		if names[name] {
-			return common.WithExitCode(fmt.Errorf("deploy: duplicate skill name %q", name), common.ExitObject)
+			return common.WithExitCode(common.Diagnosticf("deploy.duplicate", "deploy: duplicate skill name %q", name), common.ExitObject)
 		}
 		names[name] = true
 		all = append(all, &common.Entry{Name: name, Kind: kind, Path: path, Status: common.StatusActive})
@@ -136,7 +135,7 @@ func discoverDeploySkills(root string, only []string) ([]*common.Entry, error) {
 		return nil, common.WithExitCode(err, common.ExitObject)
 	}
 	if len(all) == 0 {
-		return nil, common.WithExitCode(fmt.Errorf("deploy: no skills found"), common.ExitObject)
+		return nil, common.WithExitCode(common.Diagnosticf("deploy.no_skills", "deploy: no skills found"), common.ExitObject)
 	}
 	if len(only) == 0 {
 		return all, nil
@@ -144,7 +143,7 @@ func discoverDeploySkills(root string, only []string) ([]*common.Entry, error) {
 	selected := map[string]bool{}
 	for _, name := range only {
 		if !names[name] {
-			return nil, fmt.Errorf("deploy: --only %q does not match a skill", name)
+			return nil, common.Diagnosticf("deploy.selection", "deploy: --only %q does not match a skill", name)
 		}
 		selected[name] = true
 	}
@@ -173,7 +172,7 @@ func canonicalDeployPath(path string) (string, error) {
 		return "", err
 	}
 	if info, err := os.Stat(parent); err == nil && !info.IsDir() {
-		return "", fmt.Errorf("deploy: parent %q is not a directory", parent)
+		return "", common.Diagnosticf("deploy.parent_type", "deploy: parent %q is not a directory", parent)
 	} else if err != nil && !os.IsNotExist(err) {
 		return "", err
 	}
@@ -186,7 +185,7 @@ func newDeployDirectory(path string) (string, error) {
 		return "", err
 	}
 	if _, err = os.Lstat(abs); err == nil {
-		return "", common.WithExitCode(fmt.Errorf("deploy: destination %q already exists; choose a new directory", abs), common.ExitObject)
+		return "", common.WithExitCode(common.Diagnosticf("deploy.destination_exists", "deploy: destination %q already exists; choose a new directory", abs), common.ExitObject)
 	} else if !os.IsNotExist(err) {
 		return "", err
 	}
@@ -199,18 +198,18 @@ func newDeployDirectory(path string) (string, error) {
 		return "", err
 	}
 	if !info.IsDir() {
-		return "", fmt.Errorf("deploy: destination parent must be a directory")
+		return "", common.Diagnosticf("deploy.destination_parent", "deploy: destination parent must be a directory")
 	}
 	return filepath.Join(parent, filepath.Base(abs)), nil
 }
 
 func existingDeployDirectory(path string) (string, error) {
 	if path == "" {
-		return "", fmt.Errorf("deploy: no repository selected; initialize one with 'skm init [DIRECTORY]' first")
+		return "", common.Diagnosticf("deploy.no_repository", "deploy: no repository selected; initialize one with 'skm init [DIRECTORY]' first")
 	}
 	root, err := filepath.EvalSymlinks(path)
 	if err != nil {
-		return "", fmt.Errorf("deploy: repository %q is unavailable; run 'skm init [DIRECTORY]' first: %w", path, err)
+		return "", common.Diagnosticf("deploy.repo_unavailable", "deploy: repository %q is unavailable; run 'skm init [DIRECTORY]' first: %w", path, err)
 	}
 	root, err = filepath.Abs(root)
 	if err != nil {
@@ -221,7 +220,7 @@ func existingDeployDirectory(path string) (string, error) {
 			return root, nil
 		}
 	}
-	return "", fmt.Errorf("deploy: %q is not an initialized repository; run 'skm init [DIRECTORY]' first", root)
+	return "", common.Diagnosticf("deploy.repo_uninitialized", "deploy: %q is not an initialized repository; run 'skm init [DIRECTORY]' first", root)
 }
 
 func pathsOverlap(a, b string) bool {
@@ -236,7 +235,7 @@ func pathsOverlap(a, b string) bool {
 func (s *Services) deployTargets(names []string) ([]common.InstallTarget, error) {
 	targets, err := s.resolveTargets(common.KindSkill, names)
 	if err != nil {
-		return nil, fmt.Errorf("deploy: %w", err)
+		return nil, common.Diagnosticf("deploy.generic", "deploy: %w", err)
 	}
 	var out []common.InstallTarget
 	for _, t := range targets {
@@ -244,10 +243,10 @@ func (s *Services) deployTargets(names []string) ([]common.InstallTarget, error)
 		strategy, ok := t.EffectiveStrategy(common.KindSkill)
 		// A strategy declaration alone does not mean the target accepts this kind.
 		if !t.AcceptsKind(common.KindSkill) || !ok || strategy != common.StrategySkillSymlink {
-			return nil, fmt.Errorf("deploy: target %q requires built-in skill-symlink strategy", name)
+			return nil, common.Diagnosticf("deploy.strategy", "deploy: target %q requires built-in skill-symlink strategy", name)
 		}
 		if t.Path == "" {
-			return nil, fmt.Errorf("deploy: target %q has no path", name)
+			return nil, common.Diagnosticf("deploy.target_path", "deploy: target %q has no path", name)
 		}
 		path, err := canonicalDeployPath(t.Path)
 		if err != nil {
@@ -255,13 +254,13 @@ func (s *Services) deployTargets(names []string) ([]common.InstallTarget, error)
 		}
 		t.Path = path
 		if fi, err := os.Stat(path); err == nil && !fi.IsDir() {
-			return nil, fmt.Errorf("deploy: target %q is not a directory", name)
+			return nil, common.Diagnosticf("deploy.target_type", "deploy: target %q is not a directory", name)
 		} else if err != nil && !os.IsNotExist(err) {
 			return nil, err
 		}
 		for _, prev := range out {
 			if pathsOverlap(prev.Path, t.Path) {
-				return nil, fmt.Errorf("deploy: targets %q and %q overlap", prev.Name, t.Name)
+				return nil, common.Diagnosticf("deploy.target_overlap", "deploy: targets %q and %q overlap", prev.Name, t.Name)
 			}
 		}
 		out = append(out, t)
@@ -271,19 +270,19 @@ func (s *Services) deployTargets(names []string) ([]common.InstallTarget, error)
 
 func preflightDeploy(source, destination string, skills []*common.Entry, targets []common.InstallTarget, force bool) error {
 	if destination != "" && pathsOverlap(source, destination) {
-		return fmt.Errorf("deploy: source and repository overlap")
+		return common.Diagnosticf("deploy.source_overlap", "deploy: source and repository overlap")
 	}
 	for _, t := range targets {
 		if pathsOverlap(source, t.Path) || (destination != "" && pathsOverlap(destination, t.Path)) {
-			return fmt.Errorf("deploy: target %q overlaps source or repository", t.Name)
+			return common.Diagnosticf("deploy.overlapping_target", "deploy: target %q overlaps source or repository", t.Name)
 		}
 		for _, e := range skills {
 			if t.NameRule != "" && !common.NameSatisfies(t.NameRule, e.Name) {
-				return fmt.Errorf("deploy: skill %q violates target %q name rule %q", e.Name, t.Name, t.NameRule)
+				return common.Diagnosticf("deploy.target_rule", "deploy: skill %q violates target %q name rule %q", e.Name, t.Name, t.NameRule)
 			}
 			slot := filepath.Join(t.Path, e.Name)
 			if _, err := os.Lstat(slot); err == nil && !force {
-				return common.WithExitCode(fmt.Errorf("deploy: slot %q exists; use --force to replace this target slot", slot), common.ExitObject)
+				return common.WithExitCode(common.Diagnosticf("deploy.target_occupied", "deploy: slot %q exists; use --force to replace this target slot", slot), common.ExitObject)
 			} else if err != nil && !os.IsNotExist(err) {
 				return err
 			}

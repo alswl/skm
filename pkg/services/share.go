@@ -44,12 +44,13 @@ type ShareCreateResult struct {
 // ShareItemResult's outcome is independent per entry: one entry's failure
 // never overwrites another's result.
 type ShareItemResult struct {
-	Name    string                 `json:"name"`
-	Kind    common.EntryKind       `json:"kind"`
-	Source  string                 `json:"source,omitempty"`
-	Status  string                 `json:"status"`
-	Reason  string                 `json:"reason,omitempty"`
-	Results []common.InstallReport `json:"results,omitempty"`
+	Name       string                 `json:"name"`
+	Kind       common.EntryKind       `json:"kind"`
+	Source     string                 `json:"source,omitempty"`
+	Status     string                 `json:"status"`
+	Reason     string                 `json:"reason,omitempty"`
+	Diagnostic error                  `json:"-"`
+	Results    []common.InstallReport `json:"results,omitempty"`
 }
 
 // ShareApplyResult is the aggregate result of `share apply`. Success is false
@@ -98,7 +99,7 @@ func (s *Services) CreateShare(_ context.Context, names []string, onProgress Sha
 		if !ok {
 			reason := fmt.Sprintf("entry %q has no shareable source", entry.Name)
 			if explicit {
-				return nil, common.WithExitCode(fmt.Errorf("share: %s", reason), common.ExitObject)
+				return nil, common.WithExitCode(common.Diagnosticf("share.error", "share: %s", reason), common.ExitObject)
 			}
 			warnings = append(warnings, reason)
 			continue
@@ -108,7 +109,7 @@ func (s *Services) CreateShare(_ context.Context, names []string, onProgress Sha
 		summaries = append(summaries, ShareEntrySummary{Name: entry.Name, Kind: entry.Kind, Source: source})
 	}
 	if len(items) == 0 {
-		return nil, common.WithExitCode(fmt.Errorf("share: no eligible entries have a shareable source"), common.ExitObject)
+		return nil, common.WithExitCode(common.Diagnosticf("share.no_source", "share: no eligible entries have a shareable source"), common.ExitObject)
 	}
 	sort.Slice(summaries, func(i, j int) bool {
 		return entryLess(summaries[i].Kind, summaries[i].Name, summaries[j].Kind, summaries[j].Name)
@@ -169,7 +170,7 @@ func (s *Services) shareEntries(names []string) ([]*common.Entry, error) {
 			return nil, err
 		}
 		if entry == nil || entry.Status != common.StatusActive {
-			return nil, common.WithExitCode(fmt.Errorf("share: entry %q not found", name), common.ExitObject)
+			return nil, common.WithExitCode(common.Diagnosticf("share.missing_entry", "share: entry %q not found", name), common.ExitObject)
 		}
 		out = append(out, entry)
 	}
@@ -206,12 +207,14 @@ func (s *Services) ApplyShare(ctx context.Context, token string) (*ShareApplyRes
 func (s *Services) applyShareEntry(ctx context.Context, entry ShareEntry) ShareItemResult {
 	item := ShareItemResult{Name: entry.Name, Kind: entry.Kind, Source: entry.Source}
 	if existing := s.findActiveByIdentity(entry.Name, entry.Kind); existing != nil {
-		item.Status, item.Reason = "skipped", fmt.Sprintf("an entry named %q already exists", entry.Name)
+		item.Status, item.Diagnostic = "skipped", common.Diagnosticf("share.exists", "an entry named %q already exists", entry.Name)
+		item.Reason = item.Diagnostic.Error()
 		return item
 	}
 	imported, err := s.Import(ctx, entry.Source, ImportOptions{Kind: string(entry.Kind)})
 	if err != nil {
-		item.Status, item.Reason = "failed", err.Error()
+		item.Status, item.Diagnostic = "failed", err
+		item.Reason = item.Diagnostic.Error()
 		return item
 	}
 	return s.finishShareInstall(ctx, item, imported.Path)
@@ -222,17 +225,20 @@ func (s *Services) applyShareEntry(ctx context.Context, entry ShareEntry) ShareI
 func (s *Services) finishShareInstall(ctx context.Context, item ShareItemResult, entryPath string) ShareItemResult {
 	entry, err := s.ResolveEntry(s.Repo.RelPath(entryPath))
 	if err != nil || entry == nil {
-		item.Status, item.Reason = "failed", "imported entry could not be resolved"
+		item.Status, item.Diagnostic = "failed", common.Diagnosticf("share.unresolved", "imported entry could not be resolved")
+		item.Reason = item.Diagnostic.Error()
 		return item
 	}
 	installed, err := s.Install(ctx, s.Repo.RelPath(entry.Path), InstallOptions{})
 	if err != nil {
-		item.Status, item.Reason = "failed", err.Error()
+		item.Status, item.Diagnostic = "failed", err
+		item.Reason = item.Diagnostic.Error()
 		return item
 	}
 	item.Results = installed.Results
 	if len(installed.Results) == 0 {
-		item.Status, item.Reason = "imported", "no compatible installer target was found"
+		item.Status, item.Diagnostic = "imported", common.Diagnosticf("share.no_target", "no compatible installer target was found")
+		item.Reason = item.Diagnostic.Error()
 		return item
 	}
 	anyChanged := false

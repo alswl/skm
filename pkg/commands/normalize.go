@@ -36,7 +36,7 @@ var normalizeCmd = &cobra.Command{
 		if result.DryRun {
 			verb = "would normalize"
 		}
-		fmt.Fprintf(cmd.OutOrStdout(), "%s %q -> %s\n", verb, result.Name, result.Path)
+		fmt.Fprintf(cmd.OutOrStdout(), "%s %q -> %s\n", startupTranslation.Text(verb), result.Name, result.Path)
 		return nil
 	},
 }

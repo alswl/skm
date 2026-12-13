@@ -2,7 +2,6 @@ package tui
 
 import (
 	"context"
-	"fmt"
 
 	"github.com/alswl/skm/skm/pkg/common"
 	"github.com/alswl/skm/skm/pkg/engines"
@@ -31,7 +30,7 @@ func (m *model) archiveSelected() {
 		return
 	}
 	m.confirm = &pages.Confirm{
-		Prompt: fmt.Sprintf("Archive %q? It will be uninstalled from all targets first.", name),
+		Prompt: m.translation.Format("Archive %q? It will be uninstalled from all targets first.", name),
 		OnYes: func() {
 			m.submitJob("archive "+name, func(ctx context.Context) (any, error) {
 				if _, err := m.svc.ArchiveWithUninstall(ctx, ref, engines.LifecycleOptions{}); err != nil {
@@ -56,7 +55,7 @@ func (m *model) deleteSelected() {
 	}
 	name, ref := entry.Name, m.svc.Repo.RelPath(entry.Path)
 	m.confirm = &pages.Confirm{
-		Prompt: fmt.Sprintf("Delete %q from the repository permanently?", name),
+		Prompt: m.translation.Format("Delete %q from the repository permanently?", name),
 		OnYes: func() {
 			m.submitJob("delete "+name, func(ctx context.Context) (any, error) {
 				if _, err := m.svc.Delete(ctx, ref, engines.LifecycleOptions{Force: true}); err != nil {

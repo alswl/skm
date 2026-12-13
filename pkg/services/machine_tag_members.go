@@ -5,7 +5,6 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
-	"fmt"
 	"slices"
 
 	"github.com/alswl/skm/skm/pkg/common"
@@ -36,14 +35,14 @@ func (s *Services) PlanMachineTagMembers(tag string, after []string) (*MachineTa
 
 func planMachineTagMembers(doc config.InstallationsDocument, tag string, after []string) (*MachineTagMembersPlan, error) {
 	if !directoryIDPattern.MatchString(tag) {
-		return nil, fmt.Errorf("invalid tag %q", tag)
+		return nil, common.Diagnosticf("directory.tag_invalid", "invalid tag %q", tag)
 	}
 	plan := &MachineTagMembersPlan{Tag: tag, After: slices.Clone(after)}
 	slices.Sort(plan.After)
 	plan.After = slices.Compact(plan.After)
 	for _, id := range plan.After {
 		if _, ok := doc.Directories[id]; !ok {
-			return nil, fmt.Errorf("unknown directory %q", id)
+			return nil, common.Diagnosticf("machine.directory.unknown", "unknown directory %q", id)
 		}
 	}
 	for id, dir := range doc.Directories {
@@ -86,7 +85,7 @@ func (s *Services) ApplyMachineTagMembers(ctx context.Context, plan MachineTagMe
 		return err
 	}
 	if current.Digest != plan.Digest {
-		return fmt.Errorf("tag membership preview is stale; create a new preview")
+		return common.Diagnosticf("directory.tag_members_stale", "tag membership preview is stale; create a new preview")
 	}
 	for id, dir := range doc.Directories {
 		member := containsMachineTag(current.After, id)

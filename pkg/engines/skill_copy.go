@@ -1,7 +1,6 @@
 package engines
 
 import (
-	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -13,7 +12,7 @@ import (
 
 func ValidateSkillName(name string) error {
 	if name == "" || name == "." || name == ".." || filepath.Base(name) != name || strings.ContainsAny(name, "/\\\x00") {
-		return fmt.Errorf("invalid skill name %q", name)
+		return common.Diagnosticf("skill.name", "invalid skill name %q", name)
 	}
 	return nil
 }
@@ -32,7 +31,7 @@ func ValidateSkillTree(root string) error {
 			return nil
 		}
 		if d.Type()&os.ModeSymlink != 0 {
-			return fmt.Errorf("skill contains symlink %q", path)
+			return common.Diagnosticf("skill.symlink", "skill contains symlink %q", path)
 		}
 		if d.IsDir() {
 			return nil
@@ -42,7 +41,7 @@ func ValidateSkillTree(root string) error {
 			return err
 		}
 		if !info.Mode().IsRegular() {
-			return fmt.Errorf("skill contains special file %q", path)
+			return common.Diagnosticf("skill.special_file", "skill contains special file %q", path)
 		}
 		f, err := os.Open(path)
 		if err != nil {
@@ -94,7 +93,7 @@ func CopySkill(tx *dal.FileTransaction, entry *common.Entry, target common.Insta
 	}
 	dest := filepath.Join(target.Path, entry.Name)
 	if _, err = os.Lstat(dest); err == nil && !force {
-		return false, common.WithExitCode(fmt.Errorf("copy: %q already exists; use --force", dest), common.ExitObject)
+		return false, common.WithExitCode(common.Diagnosticf("skill.copy_exists", "copy: %q already exists; use --force", dest), common.ExitObject)
 	} else if err != nil && !os.IsNotExist(err) {
 		return false, err
 	}

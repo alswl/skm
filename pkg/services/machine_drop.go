@@ -5,7 +5,6 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
-	"fmt"
 
 	"github.com/alswl/skm/skm/pkg/common"
 	"github.com/alswl/skm/skm/pkg/config"
@@ -51,7 +50,7 @@ func (s *Services) PlanMachineDrop(install common.Installation) (*MachineDropPla
 		}
 	}
 	if !found {
-		return nil, fmt.Errorf("installation declaration not found")
+		return nil, common.Diagnosticf("machine.drop.missing", "installation declaration not found")
 	}
 	plan := &MachineDropPlan{Action: "drop", Version: 1, Install: install}
 	data, err := json.Marshal(plan)
@@ -75,7 +74,7 @@ func (s *Services) ApplyMachineDrop(ctx context.Context, plan MachineDropPlan) e
 		return err
 	}
 	if plan.Version != 1 || plan.Digest != current.Digest {
-		return fmt.Errorf("drop plan is stale; create a new preview")
+		return common.Diagnosticf("machine.drop.stale", "drop plan is stale; create a new preview")
 	}
 	manifest, _, err := s.machineFiles()
 	if err != nil {

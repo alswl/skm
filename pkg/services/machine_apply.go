@@ -2,7 +2,6 @@ package services
 
 import (
 	"context"
-	"fmt"
 	"path/filepath"
 	"slices"
 
@@ -29,7 +28,7 @@ func (s *Services) ApplyMachineBatch(ctx context.Context, selected MachineBatchP
 		return nil, err
 	}
 	if selected.Action != "add" || selected.Version != 1 || current.Digest != selected.Digest {
-		return nil, fmt.Errorf("installation plan is stale; create a new preview")
+		return nil, common.Diagnosticf("plan.stale", "installation plan is stale; create a new preview")
 	}
 	if len(current.Declarations) == 0 {
 		return s.executeMachineBatchItems(current, nil), nil
@@ -81,7 +80,7 @@ func (s *Services) executeMachineBatchItems(current *MachineBatchPlan, seen map[
 		fresh, err := s.previewMachineBatchItems(one, selectedDirectories)
 		if err != nil {
 			item.Status = "error"
-			item.Error = err.Error()
+			item.SetDiagnostic(err)
 			continue
 		}
 		valid := false
@@ -98,7 +97,8 @@ func (s *Services) executeMachineBatchItems(current *MachineBatchPlan, seen map[
 		if current.Request.User {
 			root, _, err = s.machineUserRoot(item.Target)
 			if err != nil {
-				item.Status, item.Error = "error", err.Error()
+				item.Status = "error"
+				item.SetDiagnostic(err)
 				continue
 			}
 		}
@@ -111,7 +111,7 @@ func (s *Services) executeMachineBatchItems(current *MachineBatchPlan, seen map[
 		rel, err := filepath.Rel(root, item.Path)
 		entry, resolveErr := s.ResolveEntry(item.Skill)
 		if err == nil && resolveErr == nil && entry == nil {
-			resolveErr = fmt.Errorf("skill %q no longer exists", item.Skill)
+			resolveErr = common.Diagnosticf("machine.skill.missing", "skill %q no longer exists", item.Skill)
 		}
 		if err == nil && resolveErr == nil {
 			var expected *machineBatchSource
@@ -122,13 +122,13 @@ func (s *Services) executeMachineBatchItems(current *MachineBatchPlan, seen map[
 				}
 			}
 			if expected == nil || entry.Path != expected.Path {
-				resolveErr = fmt.Errorf("skill %q source changed after preview", item.Skill)
+				resolveErr = common.Diagnosticf("machine.skill.source_changed", "skill %q source changed after preview", item.Skill)
 			} else {
 				hash, hashErr := dal.DirHash(entry.Path, nil)
 				if hashErr != nil {
-					resolveErr = fmt.Errorf("inspect skill %q: %w", item.Skill, hashErr)
+					resolveErr = common.Diagnosticf("machine.skill.inspect", "inspect skill %q: %w", item.Skill, hashErr)
 				} else if hash != expected.Content {
-					resolveErr = fmt.Errorf("skill %q content changed after preview", item.Skill)
+					resolveErr = common.Diagnosticf("machine.skill.content_changed", "skill %q content changed after preview", item.Skill)
 				}
 			}
 		}
@@ -138,9 +138,9 @@ func (s *Services) executeMachineBatchItems(current *MachineBatchPlan, seen map[
 		if err != nil || resolveErr != nil {
 			item.Status = "error"
 			if err != nil {
-				item.Error = err.Error()
+				item.SetDiagnostic(err)
 			} else {
-				item.Error = resolveErr.Error()
+				item.SetDiagnostic(resolveErr)
 			}
 			continue
 		}

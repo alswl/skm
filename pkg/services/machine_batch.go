@@ -4,7 +4,6 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
-	"fmt"
 	"slices"
 
 	"github.com/alswl/skm/skm/pkg/common"
@@ -71,10 +70,10 @@ func (s *Services) PlanMachineBatch(request MachineBatchRequest) (*MachineBatchP
 		scopes++
 	}
 	if len(request.Skills) == 0 || len(request.Targets) == 0 || scopes != 1 {
-		return nil, fmt.Errorf("select skills, targets and one scope type")
+		return nil, common.Diagnosticf("machine.batch.selection", "select skills, targets and one scope type")
 	}
 	if request.LocalOnly && !request.User {
-		return nil, fmt.Errorf("local-only installation requires user scope")
+		return nil, common.Diagnosticf("machine.batch.local_only", "local-only installation requires user scope")
 	}
 	plan := &MachineBatchPlan{Action: "add", Version: 1, Request: request}
 	var err error
@@ -96,7 +95,7 @@ func (s *Services) PlanMachineBatch(request MachineBatchRequest) (*MachineBatchP
 					}
 				}
 				if !found {
-					return nil, fmt.Errorf("unknown directory %q", id)
+					return nil, common.Diagnosticf("machine.directory.unknown", "unknown directory %q", id)
 				}
 			}
 		}
@@ -129,7 +128,7 @@ func (s *Services) PlanMachineBatch(request MachineBatchRequest) (*MachineBatchP
 	for _, skill := range request.Skills {
 		entry, err := s.ResolveEntry(skill)
 		if err != nil || entry == nil || entry.Kind != common.KindSkill || entry.Status != common.StatusActive {
-			return nil, fmt.Errorf("active skill %q not found", skill)
+			return nil, common.Diagnosticf("machine.skill.not_active", "active skill %q not found", skill)
 		}
 		ref := s.MachineSkillReference(entry)
 		hash, err := dal.DirHash(entry.Path, nil)

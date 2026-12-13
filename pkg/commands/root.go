@@ -69,11 +69,18 @@ func initDefaultFlags() {
 // Execute runs the CLI and returns the process exit code.
 func Execute() int {
 	initDefaultFlags()
+	startupTranslation = selectStartupLanguage(rootCmd, os.Args[1:], os.Getenv)
+	restoreHelp := installLocalizedHelp(rootCmd, startupTranslation)
+	defer restoreHelp()
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	rootCmd.SetContext(ctx)
 	if err := rootCmd.Execute(); err != nil {
-		fmt.Fprintln(os.Stderr, "skm:", err)
+		if flagJSON {
+			fmt.Fprintln(os.Stderr, "skm:", err)
+		} else {
+			fmt.Fprintln(os.Stderr, "skm:", translateCommandError(err, startupTranslation))
+		}
 		return common.ExitCodeOf(err, common.ExitError)
 	}
 	return common.ExitOK
@@ -118,5 +125,5 @@ func runTUI(ctx context.Context) error {
 	if err != nil {
 		return common.WithExitCode(err, common.ExitError)
 	}
-	return tui.Run(ctx, svc)
+	return tui.RunLocalized(ctx, svc, startupTranslation)
 }

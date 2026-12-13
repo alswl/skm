@@ -24,6 +24,7 @@ const EnvRoot = "SKM_ROOT"
 // directory, so it cannot also choose it. That one stays flag-only, with
 // $XDG_CONFIG_HOME deciding the default (see DefaultConfigDir).
 type settings struct {
+	Language string `yaml:"language,omitempty"`
 	// Root is the repository root, equivalent to --root. Empty means
 	// "discover upward from cwd".
 	Root string `yaml:"root"`
@@ -50,10 +51,10 @@ func loadSettings(configDir string) (settings, error) {
 		if os.IsNotExist(err) {
 			return s, nil
 		}
-		return s, common.Errf("reading %s: %w", path, err)
+		return s, common.Diagnosticf("config.read", "reading %s: %w", path, err)
 	}
 	if err := yaml.Unmarshal(data, &s); err != nil {
-		return s, common.Errf("%s: %w", path, err)
+		return s, common.Diagnosticf("config.malformed", "%s: %w", path, err)
 	}
 	return s, nil
 }
@@ -91,4 +92,17 @@ func pluginDirsFrom(s settings) []string {
 		}
 	}
 	return dirs
+}
+
+// StartupLanguage reads the optional preference for help and startup errors.
+// Normal config loading still reports invalid configuration to callers.
+func StartupLanguage(configDir string) string {
+	if configDir == "" {
+		configDir = DefaultConfigDir()
+	}
+	s, err := loadSettings(configDir)
+	if err != nil {
+		return ""
+	}
+	return s.Language
 }

@@ -2,7 +2,6 @@ package services
 
 import (
 	"context"
-	"fmt"
 	"path/filepath"
 
 	"github.com/alswl/skm/skm/pkg/common"
@@ -22,16 +21,16 @@ type UpdateOptions struct {
 func (s *Services) Update(ctx context.Context, name string, opts UpdateOptions) (*engines.UpdateResult, error) {
 	entry, err := s.ResolveEntry(name)
 	if err != nil {
-		return nil, fmt.Errorf("update: %w", err)
+		return nil, common.Diagnosticf("update.resolve", "update: %w", err)
 	}
 	if entry == nil {
-		return nil, common.WithExitCode(fmt.Errorf("update: entry %q not found", name), common.ExitObject)
+		return nil, common.WithExitCode(common.Diagnosticf("update.not_found", "update: entry %q not found", name), common.ExitObject)
 	}
 	if entry.Status != common.StatusActive {
-		return nil, common.WithExitCode(fmt.Errorf("update: entry %q is %s; only active entries can be updated", name, entry.Status), common.ExitObject)
+		return nil, common.WithExitCode(common.Diagnosticf("update.inactive", "update: entry %q is %s; only active entries can be updated", name, entry.Status), common.ExitObject)
 	}
 	if entry.Origin == nil {
-		return nil, common.WithExitCode(fmt.Errorf("update: entry %q has no origin; nothing to fetch", name), common.ExitObject)
+		return nil, common.WithExitCode(common.Diagnosticf("update.no_origin", "update: entry %q has no origin; nothing to fetch", name), common.ExitObject)
 	}
 	staged, cleanup, err := s.fetchFromOrigin(ctx, entry)
 	if err != nil {
@@ -55,7 +54,7 @@ func (s *Services) Update(ctx context.Context, name string, opts UpdateOptions) 
 		return nil, err
 	}
 	if err := s.refreshInstalls(ctx, entry); err != nil {
-		return nil, fmt.Errorf("update: refresh installs: %w", err)
+		return nil, common.Diagnosticf("update.refresh", "update: refresh installs: %w", err)
 	}
 	return res, nil
 }
@@ -114,13 +113,13 @@ func (s *Services) fetchFromOrigin(ctx context.Context, entry *common.Entry) (st
 	p := s.Registry.Get(entry.ProviderIDValue())
 	if entry.ProviderIDValue() != "" && p == nil {
 		return "", func() {}, common.WithExitCode(
-			fmt.Errorf("origin provider %q is unavailable for %q", entry.ProviderIDValue(), address), common.ExitError)
+			common.Diagnosticf("update.provider_unavailable", "origin provider %q is unavailable for %q", entry.ProviderIDValue(), address), common.ExitError)
 	}
 	if p == nil {
 		p = s.Registry.Match(address)
 	}
 	if p == nil {
-		return "", func() {}, common.WithExitCode(fmt.Errorf("no provider can handle %q", address), common.ExitError)
+		return "", func() {}, common.WithExitCode(common.Diagnosticf("update.unsupported", "no provider can handle %q", address), common.ExitError)
 	}
 	tmp, err := p.Fetch(ctx, address)
 	if err != nil {
@@ -131,7 +130,7 @@ func (s *Services) fetchFromOrigin(ctx context.Context, entry *common.Entry) (st
 		rel := entry.Origin.Subpath
 		if !filepath.IsLocal(rel) {
 			cleanup()
-			return "", func() {}, fmt.Errorf("origin subpath must stay inside fetched source")
+			return "", func() {}, common.Diagnosticf("update.subpath", "origin subpath must stay inside fetched source")
 		}
 		root, err := filepath.EvalSymlinks(tmp)
 		var child string
@@ -142,7 +141,7 @@ func (s *Services) fetchFromOrigin(ctx context.Context, entry *common.Entry) (st
 			var relative string
 			relative, err = filepath.Rel(root, child)
 			if err == nil && !filepath.IsLocal(relative) {
-				err = fmt.Errorf("origin subpath escapes fetched source")
+				err = common.Diagnosticf("update.subpath_outside", "origin subpath escapes fetched source")
 			}
 		}
 		if err != nil {
@@ -158,8 +157,9 @@ func (s *Services) fetchFromOrigin(ctx context.Context, entry *common.Entry) (st
 // that caused it, previously discarded — a user could see "failed=2" but not
 // which two entries or the reason, FR-005).
 type FailedUpdate struct {
-	Name   string `json:"name"`
-	Reason string `json:"reason"`
+	Name       string `json:"name"`
+	Reason     string `json:"reason"`
+	Diagnostic error  `json:"-"`
 }
 
 // BatchUpdateResult is the CLI JSON report for batch-update
@@ -191,7 +191,7 @@ func (s *Services) BatchUpdate(ctx context.Context, dryRun bool) *BatchUpdateRes
 		}
 		u, err := s.Update(ctx, e.Path, UpdateOptions{DryRun: dryRun})
 		if err != nil {
-			res.Failed = append(res.Failed, FailedUpdate{Name: e.Name, Reason: err.Error()})
+			res.Failed = append(res.Failed, FailedUpdate{Name: e.Name, Reason: err.Error(), Diagnostic: err})
 			continue
 		}
 		if u.Changed {

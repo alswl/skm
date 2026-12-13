@@ -41,7 +41,7 @@ func (m *model) acceptMachinePathDone(msg machinePathDoneMsg) tea.Cmd {
 	}
 	m.machine.scanning = false
 	if msg.err != nil {
-		m.setStatus(msg.err.Error())
+		m.setStatus(m.translation.Error(msg.err))
 		m.machine.pathEditing, m.machine.pathInput = "path", msg.path
 		return nil
 	}
@@ -154,7 +154,7 @@ func (m *model) acceptMachineDiscover(msg machineDiscoverMsg) {
 		m.setStatus("no new Git directories found")
 		return
 	}
-	m.picker = &pages.Picker{Title: "register directories", Hint: "space select  enter register  esc cancel", Items: items, OnCancel: m.cancelInstallRegistration, OnConfirm: func(selected []pages.PickerItem) {
+	m.picker = &pages.Picker{Title: m.translation.Text("register directories"), Hint: "space select  enter register  esc cancel", Items: items, OnCancel: m.cancelInstallRegistration, OnConfirm: func(selected []pages.PickerItem) {
 		if len(selected) == 0 || !m.machine.open {
 			m.cancelInstallRegistration()
 			return

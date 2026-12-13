@@ -112,11 +112,11 @@ func (m *model) openActionsMenu() {
 	}
 	items := make([]pages.PickerItem, len(available))
 	for i, a := range available {
-		items[i] = pages.PickerItem{Label: fmt.Sprintf("[%s] %s", a.Key, a.Label), Value: strconv.Itoa(i)}
+		items[i] = pages.PickerItem{Label: fmt.Sprintf("[%s] %s", a.Key, m.translation.Text(a.Label)), Value: strconv.Itoa(i)}
 	}
-	title := "actions"
+	title := m.translation.Text("actions")
 	if m.cursor < len(m.filtered) {
-		title = "actions · " + m.filtered[m.cursor].Name
+		title += " · " + m.filtered[m.cursor].Name
 	}
 	m.picker = &pages.Picker{
 		Title:  title,

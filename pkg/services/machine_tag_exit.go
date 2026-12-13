@@ -5,7 +5,6 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
-	"fmt"
 	"slices"
 
 	"github.com/alswl/skm/skm/pkg/common"
@@ -38,10 +37,10 @@ func (s *Services) PlanMachineTagExit(install common.Installation, directory, pa
 
 func (s *Services) planMachineTagExit(doc config.InstallationsDocument, install common.Installation, directory, path string) (*MachineTagExitPlan, error) {
 	if install.Scope.Kind != "tag" || !slices.Contains(doc.Installs, install) {
-		return nil, fmt.Errorf("tag installation declaration not found")
+		return nil, common.Diagnosticf("directory.tag_missing_install", "tag installation declaration not found")
 	}
 	if !containsMachineTag(doc.Directories[directory].Tags, install.Scope.Name) {
-		return nil, fmt.Errorf("directory %q is not a member of tag %q", directory, install.Scope.Name)
+		return nil, common.Diagnosticf("directory.tag_nonmember", "directory %q is not a member of tag %q", directory, install.Scope.Name)
 	}
 	plan := &MachineTagExitPlan{Install: install, Directory: directory, Path: path}
 	for id, entry := range doc.Directories {
@@ -84,10 +83,10 @@ func (s *Services) ApplyMachineTagExit(ctx context.Context, plan MachineTagExitP
 	}
 	current, err := s.planMachineTagExit(doc, plan.Install, plan.Directory, plan.Path)
 	if err != nil {
-		return fmt.Errorf("tag exit preview is stale: %w", err)
+		return common.Diagnosticf("directory.tag_exit_preview", "tag exit preview is stale: %w", err)
 	}
 	if current.Digest != plan.Digest {
-		return fmt.Errorf("tag exit preview is stale; create a new preview")
+		return common.Diagnosticf("directory.tag_exit_stale", "tag exit preview is stale; create a new preview")
 	}
 	doc.Installs = slices.DeleteFunc(doc.Installs, func(item common.Installation) bool { return item == current.Install })
 	for _, id := range current.Remaining {

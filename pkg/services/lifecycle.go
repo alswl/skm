@@ -42,7 +42,7 @@ func (s *Services) archive(ctx context.Context, name string, opts engines.Lifecy
 	ctx = lock.Context(ctx)
 	entry, err := s.ResolveEntry(name)
 	if err != nil {
-		return nil, fmt.Errorf("archive: %w", err)
+		return nil, common.Diagnosticf("lifecycle.archive", "archive: %w", err)
 	}
 	if entry == nil {
 		return nil, notFound("archive", name)
@@ -69,7 +69,7 @@ func (s *Services) archive(ctx context.Context, name string, opts engines.Lifecy
 func (s *Services) Unarchive(ctx context.Context, name string, opts engines.LifecycleOptions) (*LifecycleResult, error) {
 	entry, err := s.ResolveEntry(name)
 	if err != nil {
-		return nil, fmt.Errorf("unarchive: %w", err)
+		return nil, common.Diagnosticf("lifecycle.unarchive", "unarchive: %w", err)
 	}
 	if entry == nil {
 		return nil, notFound("unarchive", name)
@@ -94,7 +94,7 @@ func (s *Services) Delete(ctx context.Context, name string, opts engines.Lifecyc
 	ctx = lock.Context(ctx)
 	entry, err := s.ResolveEntry(name)
 	if err != nil {
-		return nil, fmt.Errorf("delete: %w", err)
+		return nil, common.Diagnosticf("lifecycle.delete", "delete: %w", err)
 	}
 	if entry == nil {
 		return nil, notFound("delete", name)
@@ -126,7 +126,7 @@ func (s *Services) Normalize(ctx context.Context, name, provider string, opts en
 	ctx = lock.Context(ctx)
 	entry, err := s.ResolveEntry(name)
 	if err != nil {
-		return nil, fmt.Errorf("normalize: %w", err)
+		return nil, common.Diagnosticf("lifecycle.normalize", "normalize: %w", err)
 	}
 	if entry == nil {
 		return nil, notFound("normalize", name)
@@ -176,7 +176,7 @@ func (s *Services) Convert(ctx context.Context, name string, targetKind common.E
 	ctx = lock.Context(ctx)
 	entry, err := s.ResolveEntry(name)
 	if err != nil {
-		return nil, fmt.Errorf("convert: %w", err)
+		return nil, common.Diagnosticf("lifecycle.convert", "convert: %w", err)
 	}
 	if entry == nil {
 		return nil, notFound("convert", name)
@@ -214,7 +214,7 @@ func (s *Services) rejectDeclaredSkill(action string, entry *common.Entry) error
 	}
 	doc, err := config.LoadInstallations(filepath.Join(s.Cfg.Root, config.InstallationsFile))
 	if err != nil {
-		return fmt.Errorf("%s: read installation declarations: %w", action, err)
+		return common.Diagnosticf("lifecycle.read_declarations", "%s: read installation declarations: %w", action, err)
 	}
 	ref := s.Repo.RelPath(entry.Path)
 	upstream := ""
@@ -223,7 +223,7 @@ func (s *Services) rejectDeclaredSkill(action string, entry *common.Entry) error
 	}
 	for _, install := range doc.Installs {
 		if install.Skill == ref || (upstream != "" && install.Skill == upstream) {
-			return common.WithExitCode(fmt.Errorf("%s: skill %q is referenced by installation declarations; remove them first", action, ref), common.ExitObject)
+			return common.WithExitCode(common.Diagnosticf("lifecycle.protect_declarations", "%s: skill %q is referenced by installation declarations; remove them first", action, ref), common.ExitObject)
 		}
 	}
 	return nil
@@ -252,7 +252,7 @@ func notFound(action, name string) error {
 }
 
 func ambiguous(name string, paths []string) error {
-	return common.WithExitCode(fmt.Errorf("entry %q is ambiguous; %d entries share this name:\n  %s\nre-run with one of the paths above", name, len(paths), strings.Join(paths, "\n  ")), common.ExitObject)
+	return common.WithExitCode(common.Diagnosticf("lifecycle.ambiguous", "entry %q is ambiguous; %d entries share this name:\n  %s\nre-run with one of the paths above", name, len(paths), strings.Join(paths, "\n  ")), common.ExitObject)
 }
 
 // rejectForked stops operations that move or delete an entry's directory while
@@ -262,5 +262,5 @@ func rejectForked(action string, entry *common.Entry) error {
 	if entry.UpstreamPath == "" {
 		return nil
 	}
-	return common.WithExitCode(fmt.Errorf("%s: %q has a fork; run `skm fork %s --discard` first", action, entry.Name, entry.Name), common.ExitObject)
+	return common.WithExitCode(common.Diagnosticf("lifecycle.protect_fork", "%s: %q has a fork; run `skm fork %s --discard` first", action, entry.Name, entry.Name), common.ExitObject)
 }

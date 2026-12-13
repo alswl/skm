@@ -14,6 +14,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/alswl/skm/skm/pkg/common"
+	"github.com/alswl/skm/skm/pkg/i18n"
 	"github.com/alswl/skm/skm/pkg/pagination"
 	"github.com/alswl/skm/skm/pkg/tui/components"
 	pages "github.com/alswl/skm/skm/pkg/tui/widgets"
@@ -227,7 +228,7 @@ func (m model) loadingView() string {
 	inner := w - 2
 	rows := maxInt(1, h-2) // top, [content], bottom
 	title := " skm · " + m.svc.Repo.Root()
-	msg := m.spinner.View() + " scanning skills…"
+	msg := m.spinner.View() + m.translation.Text(" scanning skills…")
 	mid := rows / 2
 
 	var sb strings.Builder
@@ -302,10 +303,10 @@ func (m model) renderMainArea(inner, rows int) []string {
 		// already lays it out in aligned columns sized to m.help.Width, and
 		// wrapping it here would break that alignment.
 		wrap := lipgloss.NewStyle().Width(inner)
-		help := wrap.Render("Install status: ✓ installed  ⚠ dangling link (source missing)  ✗ conflict (not managed)  blank not installed or unsupported") + "\n" +
-			wrap.Render("Target columns: Claude Claude* (Commands) Codex Pi") + "\n" +
-			wrap.Render("Status +fork: the active content is your copy in skills-fork/ (F creates one, x replaces or discards it)") + "\n" +
-			m.help.FullHelpView(m.keys.FullHelp())
+		help := wrap.Render(m.translation.Text("Install status: ✓ installed  ⚠ dangling link (source missing)  ✗ conflict (not managed)  blank not installed or unsupported")) + "\n" +
+			wrap.Render(m.translation.Text("Target columns: Claude Claude* (Commands) Codex Pi")) + "\n" +
+			wrap.Render(m.translation.Text("Status +fork: the active content is your copy in skills-fork/ (F creates one, x replaces or discards it)")) + "\n" +
+			m.help.FullHelpView(m.localizedHelpBindings())
 		lines := components.SplitLines(help)
 		if len(lines) > rows {
 			lines = lines[:rows]
@@ -349,7 +350,7 @@ func (m model) renderMainArea(inner, rows int) []string {
 				groupCell = components.StyleGroup.Render(groupCell)
 			}
 		}
-		row := renderEntryLine(e, m.providerIcon(e.ProviderIDValue()), groupCell, cells, hl)
+		row := localizedEntryLine(e, m.providerIcon(e.ProviderIDValue()), groupCell, cells, hl, m.translation)
 		if dirsWidth > 0 {
 			row += " " + fitDirectoryTags(m.entryDirectoryTags(e), dirsWidth)
 		}
@@ -364,12 +365,13 @@ func (m model) renderMainArea(inner, rows int) []string {
 
 func (m model) catalogColumns(inner int) (header string, installCols bool, dirsWidth int) {
 	targets := m.installColumnTargets()
-	header = rowGutter + installHeaderRow(targets, m.showGroupColumn())
+	header = rowGutter + localizedInstallHeaderRow(targets, m.showGroupColumn(), m.translation)
+	dirs := m.translation.Text("Dirs")
 	dirsWidth = inner - lipgloss.Width(header) - 1
-	if dirsWidth < len("Dirs") {
+	if dirsWidth < lipgloss.Width(dirs) {
 		return header, len(targets) > 0, 0
 	}
-	return header + " " + components.StyleDim.Render("Dirs"), len(targets) > 0, dirsWidth
+	return header + " " + components.StyleDim.Render(dirs), len(targets) > 0, dirsWidth
 }
 
 func (m model) entryDirectoryTags(entry *common.Entry) []string {
@@ -489,7 +491,11 @@ func (m model) installColumnTargets() []common.InstallTarget {
 // gutter too and a header that skips it sits four cells left of everything it
 // claims to label.
 func installHeaderRow(targets []common.InstallTarget, groupCol bool) string {
-	dim := func(s string, w int) string { return components.StyleDim.Render(truncPad(s, w)) }
+	return localizedInstallHeaderRow(targets, groupCol, i18n.Translator{})
+}
+
+func localizedInstallHeaderRow(targets []common.InstallTarget, groupCol bool, tr i18n.Translator) string {
+	dim := func(s string, w int) string { return components.StyleDim.Render(truncPad(tr.Text(s), w)) }
 	var sb strings.Builder
 	sb.WriteString(truncPad("", iconColWidth) + " " + dim("name", nameColWidth))
 	if groupCol {
@@ -516,15 +522,24 @@ func installHeaderRow(targets []common.InstallTarget, groupCol bool) string {
 // just padded), so an over-long name/version/target-name can't misalign the
 // columns that follow it.
 func renderEntryLine(e *common.Entry, icon, groupCell string, cells []installCell, highlighted bool) string {
-	kind := truncPad(string(e.Kind), kindColWidth)
-	status := truncPad(statusLabel(e), statusColWidth)
+	return localizedEntryLine(e, icon, groupCell, cells, highlighted, i18n.Translator{})
+}
+
+func localizedEntryLine(e *common.Entry, icon, groupCell string, cells []installCell, highlighted bool, tr i18n.Translator) string {
+	kind := truncPad(tr.Text(string(e.Kind)), kindColWidth)
+	statusText := tr.Text(string(e.Status))
+	statusWithFork := statusText
+	if e.UpstreamPath != "" {
+		statusWithFork += forkSuffix
+	}
+	status := truncPad(statusWithFork, statusColWidth)
 	if !highlighted {
 		kind = components.StyleForKind(e.Kind).Render(kind)
 		if e.UpstreamPath != "" {
 			// Keep the fork marker visible against the plain status word.
-			status = components.StyleForStatus(e.Status).Render(string(e.Status)) +
+			status = components.StyleForStatus(e.Status).Render(statusText) +
 				components.StyleTitle.Render(forkSuffix) +
-				strings.Repeat(" ", maxInt(0, statusColWidth-lipgloss.Width(statusLabel(e))))
+				strings.Repeat(" ", maxInt(0, statusColWidth-lipgloss.Width(statusWithFork)))
 		} else {
 			status = components.StyleForStatus(e.Status).Render(status)
 		}
@@ -580,11 +595,11 @@ func truncPad(s string, w int) string {
 func (m model) statusContent() string {
 	switch {
 	case m.importing:
-		prefix := "Import address: "
+		prefix := m.translation.Text("Import address: ")
 		input := m.importInput
 		return components.StylePrompt.Render(prefix) + input.View()
 	case m.searching:
-		return components.StyleTitle.Render("Search: ") + m.search + "▏"
+		return components.StyleTitle.Render(m.translation.Text("Search: ")) + m.search + "▏"
 	default:
 		if s := m.statusBarText(); s != "" {
 			return s
@@ -606,12 +621,12 @@ func (m model) statusBarText() string {
 func (m model) selectionSummary() string {
 	total := len(m.filtered)
 	if total == 0 {
-		return "0 entries"
+		return m.translation.Text("0 entries")
 	}
 	pages := maxInt(1, pagination.PageCount(len(m.rows), m.pageSize))
 	e := m.filtered[m.cursor]
 	return fmt.Sprintf("%d/%d · %s · %s · %s · %s",
-		m.page+1, pages, sectionHeader(e), e.Name, e.Kind, statusLabel(e))
+		m.page+1, pages, sectionHeader(e), e.Name, m.translation.Text(string(e.Kind)), m.translation.Text(statusLabel(e)))
 }
 
 // detailView renders the full-screen detail page for the entry opened with
@@ -623,9 +638,9 @@ func (m model) detailView() string {
 	h := maxInt(10, m.height)
 	inner := w - 2
 	rows := maxInt(1, h-6) // top, [content], sep, status, sep, footer, bottom
-	title := " skm · detail "
+	title := " skm · " + m.translation.Text("detail") + " "
 	if len(m.filtered) > 0 {
-		title = " skm · " + m.filtered[m.cursor].Name + " · detail "
+		title = " skm · " + m.filtered[m.cursor].Name + " · " + m.translation.Text("detail") + " "
 	}
 	lines := components.SplitLines(m.detailContent())
 	offset := clampInt(m.detailOffset, 0, maxInt(0, len(lines)-rows))
@@ -653,7 +668,7 @@ func (m model) detailView() string {
 func (m model) listHint() string {
 	var parts []string
 	for _, b := range m.listBindings() {
-		parts = append(parts, pages.HintBinding(b.Keys, b.Label, b.Enabled))
+		parts = append(parts, pages.HintBinding(b.Keys, m.translation.Text(b.Label), b.Enabled))
 	}
 	return strings.Join(parts, "  ")
 }
@@ -663,6 +678,17 @@ func (m model) listHint() string {
 // openInstallsPicker and detailBindings so a dimmed key never surprises with a
 // status-bar rejection. Every install fact comes from m.installs, a plain map
 // read, so View stays pure and cheap (see installStates).
+func (m model) localizedHelpBindings() [][]key.Binding {
+	groups := m.keys.FullHelp()
+	for _, group := range groups {
+		for i := range group {
+			hint := group[i].Help()
+			group[i].SetHelp(hint.Key, m.translation.Text(hint.Desc))
+		}
+	}
+	return groups
+}
+
 func (m model) listBindings() []pages.HintItem {
 	install := false
 	if len(m.filtered) > 0 {
@@ -689,7 +715,7 @@ func (m model) listBindings() []pages.HintItem {
 func (m model) detailHint() string {
 	var parts []string
 	for _, b := range m.detailBindings() {
-		parts = append(parts, pages.HintBinding(b.Keys, b.Label, b.Enabled))
+		parts = append(parts, pages.HintBinding(b.Keys, m.translation.Text(b.Label), b.Enabled))
 	}
 	return strings.Join(parts, "  ")
 }
@@ -728,7 +754,7 @@ func (m model) detailBindings() []pages.HintItem {
 // (via openDetail), never in View.
 func (m model) buildDetail() string {
 	if len(m.filtered) == 0 {
-		return components.StyleDim.Render("no entries")
+		return components.StyleDim.Render(m.translation.Text("no entries"))
 	}
 	e := m.filtered[m.cursor]
 	rule := components.StyleDim.Render(strings.Repeat("─", maxInt(20, m.width)-2))
@@ -742,29 +768,29 @@ func (m model) buildDetail() string {
 
 	// path is the entry's identity, so a same-named active/archived pair is
 	// distinguishable.
-	fmt.Fprintf(&sb, "%-10s %s\n", "path:", m.svc.Repo.RelPath(e.Path))
-	fmt.Fprintf(&sb, "%-10s %s\n", "kind:", e.Kind)
-	fmt.Fprintf(&sb, "%-10s %s\n", "status:", e.Status)
-	fmt.Fprintf(&sb, "%-10s %s\n", "provider:", providerLabel(m.providerIcon(e.ProviderIDValue()), providerDisplayLabel(e.ProviderIDValue())))
-	fmt.Fprintf(&sb, "%-10s %s\n", "group:", orDash(e.GroupValue()))
-	fmt.Fprintf(&sb, "%-10s %s\n", "version:", orDash(e.VersionValue()))
+	fmt.Fprintf(&sb, "%-10s %s\n", m.translation.Text("path:"), m.svc.Repo.RelPath(e.Path))
+	fmt.Fprintf(&sb, "%-10s %s\n", m.translation.Text("kind:"), m.translation.Text(string(e.Kind)))
+	fmt.Fprintf(&sb, "%-10s %s\n", m.translation.Text("status:"), m.translation.Text(string(e.Status)))
+	fmt.Fprintf(&sb, "%-10s %s\n", m.translation.Text("provider:"), providerLabel(m.providerIcon(e.ProviderIDValue()), providerDisplayLabel(e.ProviderIDValue())))
+	fmt.Fprintf(&sb, "%-10s %s\n", m.translation.Text("group:"), orDash(e.GroupValue()))
+	fmt.Fprintf(&sb, "%-10s %s\n", m.translation.Text("version:"), orDash(e.VersionValue()))
 	if e.UpstreamPath != "" {
-		fmt.Fprintf(&sb, "%-10s %s\n%-10s %s\n", "fork:", m.svc.Repo.RelPath(e.Path), "upstream:", m.svc.Repo.RelPath(e.UpstreamPath))
+		fmt.Fprintf(&sb, "%-10s %s\n%-10s %s\n", m.translation.Text("fork:"), m.svc.Repo.RelPath(e.Path), m.translation.Text("upstream:"), m.svc.Repo.RelPath(e.UpstreamPath))
 	}
 	if e.Origin != nil {
-		fmt.Fprintf(&sb, "%-10s %s\n", "origin:", e.Origin.Address)
+		fmt.Fprintf(&sb, "%-10s %s\n", m.translation.Text("origin:"), e.Origin.Address)
 	} else {
-		fmt.Fprintf(&sb, "%-10s %s\n", "origin:", "none")
+		fmt.Fprintf(&sb, "%-10s %s\n", m.translation.Text("origin:"), "none")
 	}
 	if e.Error != nil {
-		fmt.Fprintf(&sb, "%-10s %s\n", "error:", *e.Error)
+		fmt.Fprintf(&sb, "%-10s %s\n", m.translation.Text("error:"), *e.Error)
 	}
 
 	sb.WriteString(rule + "\n")
 	if m.directoryTagsErr != nil {
 		sb.WriteString("Dirs: unavailable\n")
 	} else if tags := m.entryDirectoryTags(e); len(tags) > 0 {
-		sb.WriteString(components.StyleDim.Render("Dirs") + "\n")
+		sb.WriteString(components.StyleDim.Render(m.translation.Text("Dirs")) + "\n")
 		for _, tag := range tags {
 			sb.WriteString("  " + tag + "\n")
 		}

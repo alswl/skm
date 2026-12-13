@@ -47,12 +47,12 @@ func (s *Services) machineUnlinkRoot(directory, target string) (string, error) {
 	for _, item := range directories {
 		if item.ID == directory {
 			if item.Path == "" {
-				return "", fmt.Errorf("directory %q has no local path", directory)
+				return "", common.Diagnosticf("machine.directory.no_path", "directory %q has no local path", directory)
 			}
 			return item.Path, nil
 		}
 	}
-	return "", fmt.Errorf("unknown directory %q", directory)
+	return "", common.Diagnosticf("machine.directory.unknown", "unknown directory %q", directory)
 }
 
 // PlanMachineUnlink validates a current link and requires complete, uncovered state.
@@ -76,7 +76,7 @@ func (s *Services) PlanMachineUnlink(directory, target, path string) (*MachineUn
 			return nil, err
 		}
 		if status == "conflict" {
-			return nil, fmt.Errorf("selected link is tracked by Git")
+			return nil, common.Diagnosticf("machine.unlink.tracked", "selected link is tracked by Git")
 		}
 	}
 	identity, err := dal.InspectMachineLink(root, rel)
@@ -84,7 +84,7 @@ func (s *Services) PlanMachineUnlink(directory, target, path string) (*MachineUn
 		return nil, err
 	}
 	if identity.Target != capture.Link {
-		return nil, fmt.Errorf("selected link changed during preview")
+		return nil, common.Diagnosticf("machine.unlink.changed", "selected link changed during preview")
 	}
 	if err := s.checkMachineUnlinkCoverage(capture.Path); err != nil {
 		return nil, err
@@ -207,7 +207,7 @@ func (s *Services) ApplyMachineUnlink(ctx context.Context, selected MachineUnlin
 		return err
 	}
 	if selected.Action != "unlink" || selected.Version != 1 || selected.Digest != current.Digest {
-		return fmt.Errorf("unlink plan is stale; create a new preview")
+		return common.Diagnosticf("machine.unlink.stale", "unlink plan is stale; create a new preview")
 	}
 	root, err := s.machineUnlinkRoot(current.Directory, current.Target)
 	if err != nil {

@@ -6,7 +6,6 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/alswl/skm/skm/pkg/services"
 	pages "github.com/alswl/skm/skm/pkg/tui/widgets"
 )
 
@@ -18,7 +17,7 @@ import (
 // previously that was visible only through the CLI's `provider list/validate`
 // and never shown in the TUI (FR-003; R3).
 func (m *model) discoverExternal() {
-	failureMsg := providerLoadFailureSummary(m.svc)
+	failureMsg := m.providerLoadFailureSummary()
 	res := m.svc.Discover("")
 	switch {
 	case len(res.Found) == 0 && failureMsg != "":
@@ -35,7 +34,7 @@ func (m *model) discoverExternal() {
 		items[i] = pages.PickerItem{Label: fmt.Sprintf("%s  (%s)", f.Name, f.Path), Value: f.Path}
 	}
 	m.picker = &pages.Picker{
-		Title:     "discover external skills",
+		Title:     m.translation.Text("discover external skills"),
 		Hint:      "[space] toggle  [enter] adopt  [d] delete  [esc/q] cancel",
 		Items:     items,
 		OnConfirm: m.adoptExternal,
@@ -56,7 +55,7 @@ func (m *model) adoptExternal(sel []pages.PickerItem) {
 			if err != nil {
 				return nil, err
 			}
-			return fmt.Sprintf("adopted %s", res.Name), nil
+			return m.translation.Format("adopted %s", res.Name), nil
 		})
 	}
 }
@@ -70,15 +69,15 @@ func (m *model) confirmDeleteExternal(sel []pages.PickerItem) {
 	}
 	paths := pickerValues(sel)
 	m.confirm = &pages.Confirm{
-		Prompt: fmt.Sprintf("Delete %d external skill director(y/ies)? This removes real files.", len(paths)),
+		Prompt: m.translation.Format("Delete %d external skill director(y/ies)? This removes real files.", len(paths)),
 		OnYes: func() {
-			m.submitJob(fmt.Sprintf("delete %d external", len(paths)), func(ctx context.Context) (any, error) {
+			m.submitJob(m.translation.Format("delete %d external", len(paths)), func(ctx context.Context) (any, error) {
 				for _, p := range paths {
 					if err := m.svc.DeleteExternal(p); err != nil {
 						return nil, err
 					}
 				}
-				return fmt.Sprintf("deleted %d external skill(s)", len(paths)), nil
+				return m.translation.Format("deleted %d external skill(s)", len(paths)), nil
 			})
 		},
 	}
@@ -89,9 +88,9 @@ func (m *model) confirmDeleteExternal(sel []pages.PickerItem) {
 // so a user running discover — the natural place to look for provider health
 // — sees the specific reason instead of only the CLI's `provider
 // list`/`validate`.
-func providerLoadFailureSummary(svc *services.Services) string {
+func (m *model) providerLoadFailureSummary() string {
 	var failures []string
-	for _, p := range svc.ProviderList().Providers {
+	for _, p := range m.svc.ProviderList().Providers {
 		if !p.Loaded {
 			failures = append(failures, fmt.Sprintf("%s (%s): %s", p.ID, p.Path, p.Error.Message))
 		}
@@ -99,7 +98,7 @@ func providerLoadFailureSummary(svc *services.Services) string {
 	if len(failures) == 0 {
 		return ""
 	}
-	return fmt.Sprintf("discover: %d provider plugin(s) failed to load — %s", len(failures), strings.Join(failures, "; "))
+	return m.translation.Format("discover: %d provider plugin(s) failed to load — %s", len(failures), strings.Join(failures, "; "))
 }
 
 // pickerValues extracts the opaque values from picker items.

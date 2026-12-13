@@ -2,7 +2,6 @@ package services
 
 import (
 	"context"
-	"fmt"
 	"os"
 	"path/filepath"
 
@@ -20,10 +19,10 @@ type AdoptResult struct {
 func (s *Services) AdoptExternal(ctx context.Context, path string, force bool) (*AdoptResult, error) {
 	fi, err := os.Lstat(path)
 	if err != nil {
-		return nil, common.WithExitCode(fmt.Errorf("adopt: %w", err), common.ExitError)
+		return nil, common.WithExitCode(common.Diagnosticf("adopt.generic", "adopt: %w", err), common.ExitError)
 	}
 	if fi.Mode()&os.ModeSymlink != 0 {
-		return nil, common.WithExitCode(fmt.Errorf("adopt: %q is a symlink, not an external skill", path), common.ExitError)
+		return nil, common.WithExitCode(common.Diagnosticf("adopt.symlink", "adopt: %q is a symlink, not an external skill", path), common.ExitError)
 	}
 
 	target, err := s.targetContaining(path)
@@ -53,16 +52,16 @@ func (s *Services) AdoptExternal(ctx context.Context, path string, force bool) (
 func (s *Services) DeleteExternal(path string) error {
 	fi, err := os.Lstat(path)
 	if err != nil {
-		return common.WithExitCode(fmt.Errorf("delete-external: %w", err), common.ExitError)
+		return common.WithExitCode(common.Diagnosticf("adopt.delete", "delete-external: %w", err), common.ExitError)
 	}
 	if fi.Mode()&os.ModeSymlink != 0 {
-		return common.WithExitCode(fmt.Errorf("delete-external: %q is a symlink; refusing", path), common.ExitError)
+		return common.WithExitCode(common.Diagnosticf("adopt.refuse_link", "delete-external: %q is a symlink; refusing", path), common.ExitError)
 	}
 	if _, err := s.targetContaining(path); err != nil {
 		return err
 	}
 	if err := os.RemoveAll(path); err != nil {
-		return common.WithExitCode(fmt.Errorf("delete-external: %w", err), common.ExitError)
+		return common.WithExitCode(common.Diagnosticf("adopt.delete", "delete-external: %w", err), common.ExitError)
 	}
 	return nil
 }
@@ -76,5 +75,5 @@ func (s *Services) targetContaining(path string) (common.InstallTarget, error) {
 		}
 	}
 	return common.InstallTarget{}, common.WithExitCode(
-		fmt.Errorf("adopt: %q is not inside a known skill target", path), common.ExitError)
+		common.Diagnosticf("adopt.unknown_target", "adopt: %q is not inside a known skill target", path), common.ExitError)
 }

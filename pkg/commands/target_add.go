@@ -28,7 +28,7 @@ var targetAddCmd = &cobra.Command{
 		if flagJSON {
 			return printJSON(cmd, map[string]any{"added": added, "success": true})
 		}
-		fmt.Fprintf(cmd.OutOrStdout(), "added %s\n", added.Name)
+		fmt.Fprintf(cmd.OutOrStdout(), startupTranslation.Text("added %s\n"), added.Name)
 		return nil
 	},
 }

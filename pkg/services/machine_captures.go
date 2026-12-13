@@ -5,7 +5,6 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
-	"fmt"
 	"slices"
 
 	"github.com/alswl/skm/skm/pkg/common"
@@ -33,21 +32,22 @@ type MachineCapturesPlan struct {
 func (s *Services) PlanMachineCaptures(request MachineCapturesRequest) (*MachineCapturesPlan, error) {
 	request.Paths = machineUniqueStrings(request.Paths)
 	if request.Target == "" || len(request.Paths) == 0 {
-		return nil, fmt.Errorf("select a target and at least one path")
+		return nil, common.Diagnosticf("machine.capture.selection", "select a target and at least one path")
 	}
 	if request.Directory == "" {
 		if _, _, err := s.machineUserRoot(request.Target); err != nil {
 			return nil, err
 		}
 	} else if request.Target != "codex" && request.Target != "claude" {
-		return nil, fmt.Errorf("unsupported directory target %q", request.Target)
+		return nil, common.Diagnosticf("machine.target.unsupported", "unsupported directory target %q", request.Target)
 	}
 	plan := &MachineCapturesPlan{Action: "capture", Version: 1, Request: request, Captures: []MachineCapturePlan{}, Items: []common.InstallationPlanItem{}}
 	for _, path := range request.Paths {
 		item := common.InstallationPlanItem{Directory: request.Directory, Target: request.Target, Path: path}
 		capture, err := s.PlanMachineCapture(request.Directory, request.Target, path)
 		if err != nil {
-			item.Status, item.Error = "error", err.Error()
+			item.Status = "error"
+			item.SetDiagnostic(err)
 		} else {
 			item.Path, item.Skill, item.Status = capture.Path, capture.Install.Skill, "capture"
 			plan.Captures = append(plan.Captures, *capture)
@@ -75,7 +75,7 @@ func (s *Services) ApplyMachineCaptures(ctx context.Context, selected MachineCap
 		return nil, err
 	}
 	if selected.Action != "capture" || selected.Version != 1 || selected.Digest != current.Digest {
-		return nil, fmt.Errorf("capture plan is stale; create a new preview")
+		return nil, common.Diagnosticf("machine.capture.stale", "capture plan is stale; create a new preview")
 	}
 	manifest, _, err := s.machineFiles()
 	if err != nil {

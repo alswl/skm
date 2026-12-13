@@ -57,10 +57,10 @@ func printExternalReports(cmd *cobra.Command, reports []externalReport) error {
 			verb = "would " + report.Action
 		}
 		if report.Name != "" {
-			fmt.Fprintf(cmd.OutOrStdout(), "%s %q -> %s (%s)\n", verb, report.Name, report.Path, report.Target)
+			fmt.Fprintf(cmd.OutOrStdout(), "%s %q -> %s (%s)\n", startupTranslation.Text(verb), report.Name, report.Path, report.Target)
 			continue
 		}
-		fmt.Fprintf(cmd.OutOrStdout(), "%s %s\n", verb, report.Path)
+		fmt.Fprintf(cmd.OutOrStdout(), "%s %s\n", startupTranslation.Text(verb), report.Path)
 	}
 	return nil
 }

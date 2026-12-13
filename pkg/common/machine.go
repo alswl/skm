@@ -34,15 +34,23 @@ type InstallationObservation struct {
 	ExpectedSkills []string `json:"expected_skills,omitempty"`
 	Status         string   `json:"status"`
 	Error          string   `json:"error,omitempty"`
+	Diagnostic     error    `json:"-" yaml:"-"`
 	Declared       bool     `json:"declared"`
 }
 
 // InstallationPlanItem describes an installation at one physical location.
 type InstallationPlanItem struct {
-	Directory string `json:"directory"`
-	Target    string `json:"target"`
-	Skill     string `json:"skill"`
-	Path      string `json:"path,omitempty"`
-	Status    string `json:"status"`
-	Error     string `json:"error,omitempty"`
+	Directory  string `json:"directory"`
+	Target     string `json:"target"`
+	Skill      string `json:"skill"`
+	Path       string `json:"path,omitempty"`
+	Status     string `json:"status"`
+	Error      string `json:"error,omitempty"`
+	Diagnostic error  `json:"-" yaml:"-"`
+}
+
+// SetDiagnostic retains the original machine field and the error for human rendering.
+func (item *InstallationPlanItem) SetDiagnostic(err error) {
+	item.Diagnostic = err
+	item.Error = err.Error()
 }

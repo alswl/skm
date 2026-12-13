@@ -21,7 +21,7 @@ import (
 )
 
 // baselinesPath is the recorded baseline file committed under testdata.
-var baselinesPath = "../../../testdata/perf/baselines/measurements.json"
+var baselinesPath = "../../testdata/perf/baselines/measurements.json"
 
 // regressionFactor is how far a measurement may drift from its baseline
 // before the perf regression test fails (loose to stay robust on loaded

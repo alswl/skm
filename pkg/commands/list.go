@@ -48,9 +48,9 @@ var listCmd = &cobra.Command{
 			return printJSON(cmd, rep)
 		}
 		for _, e := range rep.Entries {
-			fmt.Fprintf(cmd.OutOrStdout(), "%-24s %-8s %-8s %s\n", e.Name, e.Type, e.Status, e.ProviderIDValue())
+			fmt.Fprintf(cmd.OutOrStdout(), "%-24s %-8s %-8s %s\n", e.Name, startupTranslation.Text(string(e.Type)), startupTranslation.Text(string(e.Status)), e.ProviderIDValue())
 		}
-		fmt.Fprintf(cmd.OutOrStdout(), "%d entries\n", rep.Total)
+		fmt.Fprintf(cmd.OutOrStdout(), startupTranslation.Text("%d entries\n"), rep.Total)
 		return nil
 	},
 }

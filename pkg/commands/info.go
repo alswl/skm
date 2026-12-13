@@ -31,10 +31,10 @@ var infoCmd = &cobra.Command{
 		}
 		entry, err := svc.ResolveEntry(args[0])
 		if err != nil {
-			return fmt.Errorf("info: %w", err)
+			return common.Diagnosticf("repo.info_lookup", "info: %w", err)
 		}
 		if entry == nil {
-			return common.WithExitCode(fmt.Errorf("info: entry %q not found", args[0]), common.ExitObject)
+			return common.WithExitCode(common.Diagnosticf("repo.info_missing", "info: entry %q not found", args[0]), common.ExitObject)
 		}
 		rep, err := buildInfoReport(svc, entry)
 		if err != nil {
@@ -43,9 +43,9 @@ var infoCmd = &cobra.Command{
 		if flagJSON {
 			return printJSON(cmd, rep)
 		}
-		fmt.Fprintf(cmd.OutOrStdout(), "%s (%s)\n", rep.Path, rep.Type)
+		fmt.Fprintf(cmd.OutOrStdout(), "%s (%s)\n", rep.Path, startupTranslation.Text(string(rep.Type)))
 		if rep.UpstreamPath != "" {
-			fmt.Fprintf(cmd.OutOrStdout(), "  fork of %s\n", rep.UpstreamPath)
+			fmt.Fprintf(cmd.OutOrStdout(), startupTranslation.Text("  fork of %s\n"), rep.UpstreamPath)
 		}
 		for _, f := range rep.Files {
 			fmt.Fprintln(cmd.OutOrStdout(), "  "+f)
@@ -70,11 +70,11 @@ func buildInfoReport(svc *services.Services, e *common.Entry) (*infoReport, erro
 	}
 	data, err := os.ReadFile(e.MarkerPath())
 	if err != nil {
-		return nil, fmt.Errorf("info: read marker: %w", err)
+		return nil, common.Diagnosticf("repo.info_marker", "info: read marker: %w", err)
 	}
 	fm, _, err := svc.EntryFrontmatter(data)
 	if err != nil {
-		return nil, fmt.Errorf("info: parse frontmatter: %w", err)
+		return nil, common.Diagnosticf("repo.info_frontmatter", "info: parse frontmatter: %w", err)
 	}
 	rep.Frontmatter["name"] = fm.Name
 	rep.Frontmatter["description"] = fm.Description

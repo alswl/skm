@@ -2,7 +2,6 @@ package services
 
 import (
 	"context"
-	"fmt"
 
 	"github.com/alswl/skm/skm/pkg/common"
 	"github.com/alswl/skm/skm/pkg/dal"
@@ -28,29 +27,29 @@ type ForkResult struct {
 // the active content. Installs are moved along with it in one transaction.
 func (s *Services) Fork(ctx context.Context, name string, opts ForkOptions) (*ForkResult, error) {
 	if opts.Replace && opts.Discard {
-		return nil, common.WithExitCode(fmt.Errorf("fork: --replace and --discard cannot be combined"), common.ExitObject)
+		return nil, common.WithExitCode(common.Diagnosticf("fork.exclusive", "fork: --replace and --discard cannot be combined"), common.ExitObject)
 	}
 	entry, err := s.ResolveEntry(name)
 	if err != nil {
-		return nil, fmt.Errorf("fork: %w", err)
+		return nil, common.Diagnosticf("fork.generic", "fork: %w", err)
 	}
 	if entry == nil {
-		return nil, common.WithExitCode(fmt.Errorf("fork: entry %q not found", name), common.ExitObject)
+		return nil, common.WithExitCode(common.Diagnosticf("fork.missing", "fork: entry %q not found", name), common.ExitObject)
 	}
 	if entry.Kind != common.KindSkill || entry.Status != common.StatusActive {
-		return nil, common.WithExitCode(fmt.Errorf("fork: %q must be an active skill", name), common.ExitObject)
+		return nil, common.WithExitCode(common.Diagnosticf("fork.inactive", "fork: %q must be an active skill", name), common.ExitObject)
 	}
 	forked := entry.UpstreamPath != ""
 	upstream := engines.UpstreamOf(entry)
 	forkPath, err := s.Repo.ForkPath(upstream)
 	if err != nil {
-		return nil, common.WithExitCode(fmt.Errorf("fork: %w", err), common.ExitObject)
+		return nil, common.WithExitCode(common.Diagnosticf("fork.generic", "fork: %w", err), common.ExitObject)
 	}
 	switch {
 	case opts.Discard && !forked:
-		return nil, common.WithExitCode(fmt.Errorf("fork: %q has no fork", name), common.ExitObject)
+		return nil, common.WithExitCode(common.Diagnosticf("fork.no_fork", "fork: %q has no fork", name), common.ExitObject)
 	case !opts.Discard && !opts.Replace && forked:
-		return nil, common.WithExitCode(fmt.Errorf("fork: %q already has a fork; use --replace to copy the upstream again or --discard to remove it", name), common.ExitObject)
+		return nil, common.WithExitCode(common.Diagnosticf("fork.already", "fork: %q already has a fork; use --replace to copy the upstream again or --discard to remove it", name), common.ExitObject)
 	}
 
 	action := "forked"
@@ -63,7 +62,7 @@ func (s *Services) Fork(ctx context.Context, name string, opts ForkOptions) (*Fo
 			action = "replaced"
 		}
 		if stage, err = s.Repo.StageFork(upstream); err != nil {
-			return nil, common.WithExitCode(fmt.Errorf("fork: %w", err), common.ExitError)
+			return nil, common.WithExitCode(common.Diagnosticf("fork.generic", "fork: %w", err), common.ExitError)
 		}
 	}
 
@@ -80,7 +79,7 @@ func (s *Services) Fork(ctx context.Context, name string, opts ForkOptions) (*Fo
 	tx := &dal.FileTransaction{}
 	fail := func(err error) (*ForkResult, error) {
 		_ = tx.Rollback()
-		return nil, common.WithExitCode(fmt.Errorf("fork: %w", err), common.ExitError)
+		return nil, common.WithExitCode(common.Diagnosticf("fork.generic", "fork: %w", err), common.ExitError)
 	}
 	for _, t := range targets {
 		if _, err := s.Installer.Uninstall(tx, entry, t); err != nil {
@@ -97,7 +96,7 @@ func (s *Services) Fork(ctx context.Context, name string, opts ForkOptions) (*Fo
 	}
 	after, err := s.ResolveEntry(s.Repo.RelPath(upstream))
 	if err != nil || after == nil {
-		return fail(fmt.Errorf("cannot find the entry after the change"))
+		return fail(common.Diagnosticf("fork.entry_lost", "cannot find the entry after the change"))
 	}
 	for _, t := range targets {
 		if _, err := s.Installer.Install(tx, after, t, false); err != nil {
@@ -117,11 +116,11 @@ func (s *Services) updateFork(ctx context.Context, entry *common.Entry, staged s
 		return nil, common.WithExitCode(err, common.ExitError)
 	}
 	if kind != entry.Kind || name != entry.Name {
-		return nil, common.WithExitCode(fmt.Errorf("update: fetched copy is %s %q, expected %s %q", kind, name, entry.Kind, entry.Name), common.ExitObject)
+		return nil, common.WithExitCode(common.Diagnosticf("update.source_changed_type", "update: fetched copy is %s %q, expected %s %q", kind, name, entry.Kind, entry.Name), common.ExitObject)
 	}
 	merge, err := s.Repo.MergeFork(ctx, entry.UpstreamPath, entry.Path, staged, engines.ForkMergeTimeout)
 	if err != nil {
-		return nil, common.WithExitCode(fmt.Errorf("update: %q was not changed: %w", entry.Name, err), common.ExitObject)
+		return nil, common.WithExitCode(common.Diagnosticf("fork.update_skipped", "update: %q was not changed: %w", entry.Name, err), common.ExitObject)
 	}
 	defer merge.Cleanup()
 	res := &engines.UpdateResult{Before: merge.Before, After: merge.After, Changed: merge.Changed}
@@ -132,7 +131,7 @@ func (s *Services) updateFork(ctx context.Context, entry *common.Entry, staged s
 		return nil, err
 	}
 	if err := s.refreshInstalls(ctx, entry); err != nil {
-		return nil, fmt.Errorf("update: refresh installs: %w", err)
+		return nil, common.Diagnosticf("update.refresh", "update: refresh installs: %w", err)
 	}
 	return res, nil
 }

@@ -40,7 +40,7 @@ var verifyCmd = &cobra.Command{
 	Args:    cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
 		if args[0] != "repo" {
-			return common.WithExitCode(fmt.Errorf("verify: unknown target %q (expected \"repo\")", args[0]), common.ExitError)
+			return common.WithExitCode(common.Diagnosticf("repo.verify_target", "verify: unknown target %q (expected \"repo\")", args[0]), common.ExitError)
 		}
 		svc, err := servicesFor(cmd)
 		if err != nil {
@@ -53,10 +53,10 @@ var verifyCmd = &cobra.Command{
 			}
 		} else {
 			fmt.Fprintf(cmd.OutOrStdout(),
-				"total=%d active=%d archived=%d errors=%d non_standard=%d consistent=%v name_conflicts=%d\n",
+				startupTranslation.Text("total=%d active=%d archived=%d errors=%d non_standard=%d consistent=%v name_conflicts=%d\n"),
 				rep.Total, rep.Active, rep.Archived, rep.Errors, rep.NonStandard, rep.Consistent, len(rep.NameConflicts))
 			for _, inc := range rep.Inconsistencies {
-				fmt.Fprintf(cmd.OutOrStdout(), "  ! %s: %s\n", inc.Name, inc.Issue)
+				fmt.Fprintf(cmd.OutOrStdout(), "  ! %s: %s\n", inc.Name, startupTranslation.Text(inc.Issue))
 			}
 		}
 		if rep.Consistent || flagNoStrict {
@@ -64,7 +64,7 @@ var verifyCmd = &cobra.Command{
 		}
 		// Strict mode: inconsistency is an object problem -> exit 1 (FR-032).
 		return common.WithExitCode(
-			fmt.Errorf("verify: %d error(s), %d non-standard, %d name conflict(s)", rep.Errors, rep.NonStandard, len(rep.NameConflicts)),
+			common.Diagnosticf("repo.verify_result", "verify: %d error(s), %d non-standard, %d name conflict(s)", rep.Errors, rep.NonStandard, len(rep.NameConflicts)),
 			common.ExitObject)
 	},
 }

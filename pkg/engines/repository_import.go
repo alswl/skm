@@ -3,7 +3,6 @@ package engines
 import (
 	"context"
 	"errors"
-	"fmt"
 	"os"
 	"path/filepath"
 
@@ -25,13 +24,13 @@ type RepositoryImportResult struct {
 func (r *Repository) ProbeStaged(staged string) (common.EntryKind, string, error) {
 	fi, err := os.Stat(staged)
 	if err != nil {
-		return "", "", fmt.Errorf("import: %w", err)
+		return "", "", common.Diagnosticf("import.stage_error", "import: %w", err)
 	}
 	if !fi.IsDir() {
 		if isMarkdown(filepath.Base(staged)) {
 			return r.probeSingleFile(staged)
 		}
-		return "", "", fmt.Errorf("import: unsupported source %q (not a directory or .md file)", staged)
+		return "", "", common.Diagnosticf("import.source_type", "import: unsupported source %q (not a directory or .md file)", staged)
 	}
 	switch {
 	case dal.PathExists(filepath.Join(staged, "SKILL.md")):
@@ -52,7 +51,7 @@ func (r *Repository) ProbeStaged(staged string) (common.EntryKind, string, error
 		name, err := frontmatterName(filepath.Join(staged, "command.md"))
 		return common.KindCommand, name, err
 	}
-	return "", "", fmt.Errorf("import: cannot identify a skill (SKILL.md) or command (command.md) in %q", staged)
+	return "", "", common.Diagnosticf("import.marker_missing", "import: cannot identify a skill (SKILL.md) or command (command.md) in %q", staged)
 }
 
 // probeSingleFile validates a single markdown import that becomes a directory
@@ -60,7 +59,7 @@ func (r *Repository) ProbeStaged(staged string) (common.EntryKind, string, error
 func (r *Repository) probeSingleFile(path string) (common.EntryKind, string, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
-		return "", "", fmt.Errorf("import: %w", err)
+		return "", "", common.Diagnosticf("import.stage_error", "import: %w", err)
 	}
 	fm, _, err := dal.ParseFrontmatter(data)
 	if err != nil {
@@ -79,7 +78,7 @@ func (r *Repository) probeSingleFile(path string) (common.EntryKind, string, err
 func frontmatterName(marker string) (string, error) {
 	data, err := os.ReadFile(marker)
 	if err != nil {
-		return "", fmt.Errorf("import: %w", err)
+		return "", common.Diagnosticf("import.stage_error", "import: %w", err)
 	}
 	fm, _, err := dal.ParseFrontmatter(data)
 	if err != nil {
@@ -116,7 +115,7 @@ func (r *Repository) importStaged(ctx context.Context, staged, providerID, group
 		entryID = name
 	}
 	if entryID == "." || entryID == ".." || filepath.Base(entryID) != entryID {
-		return nil, common.WithExitCode(fmt.Errorf("import: invalid entry id %q", entryID), common.ExitError)
+		return nil, common.WithExitCode(common.Diagnosticf("import.entry_id", "import: invalid entry id %q", entryID), common.ExitError)
 	}
 	// Normalize to a temp staged tree (copy for dirs, build for single .md).
 	tmp, err := r.prepareImport(staged, name)
@@ -132,7 +131,7 @@ func (r *Repository) importStaged(ctx context.Context, staged, providerID, group
 	// Reject reimports so force cannot replace their own source.
 	if sameManagedSource && !claimSource {
 		return nil, common.WithExitCode(
-			fmt.Errorf("import: source %q is already managed at %s; install or move it instead of importing", name, sourceEntry.Path),
+			common.Diagnosticf("import.already_managed", "import: source %q is already managed at %s; install or move it instead of importing", name, sourceEntry.Path),
 			common.ExitObject)
 	}
 
@@ -145,7 +144,7 @@ func (r *Repository) importStaged(ctx context.Context, staged, providerID, group
 	dest := filepath.Join(r.root, kind.TopDir(), providerID, group, entryID)
 	if dal.PathExists(dest) && (!claimSource || !samePath(dest, staged)) && !force {
 		return nil, common.WithExitCode(
-			common.WithNeedsForce(fmt.Errorf("import: destination %q already exists; use --force to overwrite", dest)),
+			common.WithNeedsForce(common.Diagnosticf("import.destination", "import: destination %q already exists; use --force to overwrite", dest)),
 			common.ExitObject)
 	}
 	tx := &dal.FileTransaction{}
@@ -203,7 +202,7 @@ func normalizeStagedSkill(staged, fallbackName string) error {
 	}
 	data, err := os.ReadFile(marker)
 	if err != nil {
-		return fmt.Errorf("import: %w", err)
+		return common.Diagnosticf("import.stage_error", "import: %w", err)
 	}
 	fm, body, parseErr := dal.ParseFrontmatter(data)
 	if parseErr != nil {
@@ -215,7 +214,7 @@ func normalizeStagedSkill(staged, fallbackName string) error {
 		fm.Description = "Imported and normalized skill"
 	}
 	if err := os.WriteFile(marker, dal.EncodeFrontmatter(fm, body), 0o644); err != nil {
-		return fmt.Errorf("import: repair SKILL.md: %w", err)
+		return common.Diagnosticf("import.repair_marker", "import: repair SKILL.md: %w", err)
 	}
 	return nil
 }

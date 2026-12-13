@@ -2,7 +2,6 @@ package tui
 
 import (
 	"context"
-	"fmt"
 	"slices"
 	"sort"
 	"strings"
@@ -12,6 +11,7 @@ import (
 	"github.com/charmbracelet/lipgloss"
 
 	"github.com/alswl/skm/skm/pkg/common"
+	"github.com/alswl/skm/skm/pkg/i18n"
 	"github.com/alswl/skm/skm/pkg/tui/components"
 	pages "github.com/alswl/skm/skm/pkg/tui/widgets"
 )
@@ -83,7 +83,7 @@ func (m *model) handleTargetsKey(msg tea.KeyMsg) tea.Cmd {
 		}
 		name := targets[m.targetsCursor].Name
 		m.confirm = &pages.Confirm{
-			Prompt: fmt.Sprintf("Remove target %q? Installed assets are left untouched.", name),
+			Prompt: m.translation.Format("Remove target %q? Installed assets are left untouched.", name),
 			OnYes:  func() { m.submitTargetRemove(name) },
 		}
 	case key.Matches(msg, m.keys.Esc), key.Matches(msg, m.keys.Targets), key.Matches(msg, m.keys.Quit):
@@ -99,9 +99,9 @@ func (m model) targetsBindings() []pages.HintItem {
 	selected := m.targetsCursor < len(m.svc.Cfg.Targets)
 	return []pages.HintItem{
 		{Keys: "M", Label: "directories", Enabled: true},
-		{Keys: "a", Label: "add", Enabled: true},
-		{Keys: "enter", Label: "edit path", Enabled: selected},
-		{Keys: "d", Label: "remove", Enabled: selected},
+		{Keys: "a", Label: m.translation.Text("add"), Enabled: true},
+		{Keys: "enter", Label: m.translation.Text("edit path"), Enabled: selected},
+		{Keys: "d", Label: m.translation.Text("remove"), Enabled: selected},
 		{Keys: "j/k", Label: "move", Enabled: true},
 		{Keys: "esc/t/q", Label: "back", Enabled: true},
 	}
@@ -112,7 +112,7 @@ func (m model) targetsBindings() []pages.HintItem {
 func (m model) targetsHint() string {
 	var parts []string
 	for _, b := range m.targetsBindings() {
-		parts = append(parts, pages.HintBinding(b.Keys, b.Label, b.Enabled))
+		parts = append(parts, pages.HintBinding(b.Keys, m.translation.Text(b.Label), b.Enabled))
 	}
 	return strings.Join(parts, "  ")
 }
@@ -184,7 +184,7 @@ func (m *model) advanceTargetWizard() {
 // kind-compatible).
 func (m *model) openAcceptsPicker(draft common.InstallTarget) {
 	m.picker = &pages.Picker{
-		Title: "target accepts",
+		Title: m.translation.Text("target accepts"),
 		Hint:  "[space] toggle  [enter] confirm  [esc/q] cancel",
 		Items: []pages.PickerItem{
 			{Label: "skill", Value: string(common.KindSkill)},
@@ -252,7 +252,7 @@ func (m *model) resolveStrategy(draft common.InstallTarget, kinds []common.Entry
 		items[i] = pages.PickerItem{Label: string(s), Value: string(s)}
 	}
 	m.picker = &pages.Picker{
-		Title:  "strategy for " + string(kind),
+		Title:  m.translation.Text("strategy for ") + string(kind),
 		Hint:   "[j/k] move  [enter] choose  [esc/q] cancel",
 		Single: true,
 		Items:  items,
@@ -276,7 +276,7 @@ func (m *model) submitTargetAdd(draft common.InstallTarget) {
 		if _, err := m.svc.TargetAdd(draft); err != nil {
 			return nil, err
 		}
-		return fmt.Sprintf("added target %s", draft.Name), nil
+		return m.translation.Format("added target %s", draft.Name), nil
 	})
 }
 
@@ -285,7 +285,7 @@ func (m *model) submitTargetPathUpdate(name, path string) {
 		if _, err := m.svc.TargetUpdate(name, func(t *common.InstallTarget) { t.Path = path }); err != nil {
 			return nil, err
 		}
-		return fmt.Sprintf("updated target %s", name), nil
+		return m.translation.Format("updated target %s", name), nil
 	})
 }
 
@@ -294,7 +294,7 @@ func (m *model) submitTargetRemove(name string) {
 		if err := m.svc.TargetRemove(name); err != nil {
 			return nil, err
 		}
-		return fmt.Sprintf("removed target %s", name), nil
+		return m.translation.Format("removed target %s", name), nil
 	})
 }
 
@@ -311,11 +311,11 @@ const (
 
 // targetsHeaderRow labels the targets table, like installHeaderRow does for
 // the entry list. Its caller prefixes rowGutter.
-func targetsHeaderRow() string {
+func targetsHeaderRow(tr i18n.Translator) string {
 	return components.StyleDim.Render(
-		truncPad("name", targetNameColWidth) + " " +
-			truncPad("platform", targetPlatformColWidth) + " " +
-			truncPad("accepts", targetAcceptsColWidth) + " path")
+		truncPad(tr.Text("name"), targetNameColWidth) + " " +
+			truncPad(tr.Text("platform"), targetPlatformColWidth) + " " +
+			truncPad(tr.Text("accepts"), targetAcceptsColWidth) + " " + tr.Text("path"))
 }
 
 func targetRow(name, platform, accepts, path string) string {
@@ -328,14 +328,14 @@ func (m model) targetsView() string {
 	targets := m.svc.Cfg.Targets
 	inner := maxInt(20, m.width) - 2
 	var body strings.Builder
-	body.WriteString(components.FitCell(rowGutter+targetsHeaderRow(), inner, lipgloss.NewStyle()) + "\n")
+	body.WriteString(components.FitCell(rowGutter+targetsHeaderRow(m.translation), inner, lipgloss.NewStyle()) + "\n")
 	if len(targets) == 0 {
-		body.WriteString(components.StyleDim.Render("no targets configured"))
+		body.WriteString(components.StyleDim.Render(m.translation.Text("no targets configured")))
 	}
 	for i, t := range targets {
 		accepts := make([]string, len(t.Accepts))
 		for j, k := range t.Accepts {
-			accepts[j] = string(k)
+			accepts[j] = m.translation.Text(string(k))
 		}
 		row := targetRow(t.Name, t.Platform, strings.Join(accepts, ","), t.Path)
 		if i == m.targetsCursor {
@@ -345,7 +345,7 @@ func (m model) targetsView() string {
 		}
 	}
 	for _, inv := range m.svc.Cfg.InvalidTargets {
-		body.WriteString(components.FitCell(rowGutter+components.StyleDim.Render("invalid: "+inv.Reason), inner, lipgloss.NewStyle()) + "\n")
+		body.WriteString(components.FitCell(rowGutter+components.StyleDim.Render(m.translation.Text("invalid: ")+inv.Reason), inner, lipgloss.NewStyle()) + "\n")
 	}
 	return m.framedPage(" skm · targets ", strings.TrimRight(body.String(), "\n"), m.targetsHint())
 }
@@ -353,8 +353,8 @@ func (m model) targetsView() string {
 // targetWizardView renders the active text-entry step as a full-screen
 // framed page, matching the picker/confirm/tasks views.
 func (m model) targetWizardView() string {
-	body := components.StylePrompt.Render(m.targetWizard.prompt()+": ") + m.targetWizard.text + "▏"
-	return m.framedPage(" skm · target "+addOrEdit(m.targetWizard.editing), body, "[enter] next  [esc] cancel")
+	body := components.StylePrompt.Render(m.translation.Text(m.targetWizard.prompt())+": ") + m.targetWizard.text + "▏"
+	return m.framedPage(m.translation.Text(" skm · target ")+m.translation.Text(addOrEdit(m.targetWizard.editing)), body, "[enter] next  [esc] cancel")
 }
 
 func addOrEdit(editing bool) string {

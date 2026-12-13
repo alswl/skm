@@ -2,7 +2,6 @@ package installer
 
 import (
 	"context"
-	"fmt"
 	"slices"
 
 	"github.com/alswl/skm/skm/pkg/common"
@@ -89,7 +88,7 @@ func (i *Installer) OrphanDangling(ctx context.Context, entries []*common.Entry)
 func (i *Installer) CleanDangling(ctx context.Context, item DanglingInstall) error {
 	target, ok := i.TargetByName(item.TargetName)
 	if !ok {
-		return fmt.Errorf("fix: target %q no longer exists", item.TargetName)
+		return common.Diagnosticf("target.fix_missing", "fix: target %q no longer exists", item.TargetName)
 	}
 	driver, err := i.driverFor(item.Strategy, target)
 	if err != nil {
@@ -114,7 +113,7 @@ func (i *Installer) pluginFor(strategy common.InstallStrategy, target common.Ins
 	p := i.targetPlugins[id]
 	if p == nil {
 		return nil, common.WithExitCode(
-			fmt.Errorf("target %q: plugin %q is not loaded", target.Name, id), common.ExitObject)
+			common.Diagnosticf("target.plugin_missing", "target %q: plugin %q is not loaded", target.Name, id), common.ExitObject)
 	}
 	return p, nil
 }
@@ -127,7 +126,7 @@ func (i *Installer) driverFor(strategy common.InstallStrategy, target common.Ins
 	case common.StrategySkillSymlink, common.StrategyCommandSymlink, common.StrategyCommandMarker, common.StrategyCommandAdapter:
 		return builtinTargetDriver{strategy: strategy}, nil
 	}
-	return nil, fmt.Errorf("target %q: unknown strategy %q", target.Name, strategy)
+	return nil, common.Diagnosticf("target.unknown_strategy", "target %q: unknown strategy %q", target.Name, strategy)
 }
 
 // Targets returns the targets that can receive an entry. A target whose name
@@ -175,7 +174,7 @@ func (i *Installer) Matches(entry *common.Entry, t common.InstallTarget) bool {
 func (i *Installer) Install(tx *dal.FileTransaction, entry *common.Entry, target common.InstallTarget, force bool) (bool, error) {
 	if nameRuleRejects(entry, target) {
 		return false, common.WithExitCode(
-			fmt.Errorf("%s %q rejected by target %q: name must be %s (e.g. %q)",
+			common.Diagnosticf("target.name_rule", "%s %q rejected by target %q: name must be %s (e.g. %q)",
 				entry.Kind, entry.Name, target.Name, target.NameRule, "my-skill"), common.ExitError)
 	}
 	strategy, ok := target.EffectiveStrategy(entry.Kind)
@@ -224,10 +223,10 @@ func (i *Installer) RemoveForeign(tx *dal.FileTransaction, entry *common.Entry, 
 func (i *Installer) CopySkill(tx *dal.FileTransaction, entry *common.Entry, target common.InstallTarget, force bool) (bool, error) {
 	strategy, ok := target.EffectiveStrategy(common.KindSkill)
 	if entry.Kind != common.KindSkill || !target.AcceptsKind(common.KindSkill) || !ok || strategy != common.StrategySkillSymlink {
-		return false, fmt.Errorf("target %q does not support independent skill copies", target.Name)
+		return false, common.Diagnosticf("target.copy_unsupported", "target %q does not support independent skill copies", target.Name)
 	}
 	if nameRuleRejects(entry, target) {
-		return false, fmt.Errorf("skill %q violates target %q name rule", entry.Name, target.Name)
+		return false, common.Diagnosticf("target.skill_name_rule", "skill %q violates target %q name rule", entry.Name, target.Name)
 	}
 	return engines.CopySkill(tx, entry, target, force)
 }
