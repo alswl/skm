@@ -5,8 +5,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"os/exec"
+
+	"github.com/alswl/skm/skm/pkg/common"
 )
 
 // CallErrorKind classifies a subprocess call failure so the caller can map it
@@ -29,9 +30,12 @@ const (
 
 // CallError is a classified failure from Call.
 type CallError struct {
-	Kind    CallErrorKind
-	Message string
+	Kind       CallErrorKind
+	Message    string
+	Diagnostic error
 }
+
+func (e *CallError) DiagnosticDetail() error { return e.Diagnostic }
 
 func (e *CallError) Error() string { return e.Message }
 
@@ -41,6 +45,10 @@ func (e *CallError) Code() string {
 		return CodeTimeout
 	}
 	return CodeProtocolError
+}
+
+func callFailure(kind CallErrorKind, detail error) *CallError {
+	return &CallError{Kind: kind, Message: detail.Error(), Diagnostic: detail}
 }
 
 // Call executes path as a subprocess implementing the JSON-over-stdin/stdout
@@ -59,12 +67,12 @@ func Call(ctx context.Context, label, path string, req, resp any) error {
 	out, err := cmd.Output()
 	if err != nil {
 		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
-			return &CallError{Kind: KindTimeout, Message: fmt.Sprintf("%s %s: timed out", label, path)}
+			return callFailure(KindTimeout, common.Diagnosticf("plugin.call_timeout", "%s %s: timed out", label, path))
 		}
-		return &CallError{Kind: KindProtocol, Message: fmt.Sprintf("%s %s: %s", label, path, err)}
+		return callFailure(KindProtocol, common.Diagnosticf("plugin.call_execution", "%s %s: %s", label, path, err.Error()))
 	}
 	if err := json.Unmarshal(out, resp); err != nil {
-		return &CallError{Kind: KindProtocol, Message: fmt.Sprintf("%s %s: invalid JSON response: %s", label, path, err)}
+		return callFailure(KindProtocol, common.Diagnosticf("plugin.call_json", "%s %s: invalid JSON response: %s", label, path, err.Error()))
 	}
 	return nil
 }

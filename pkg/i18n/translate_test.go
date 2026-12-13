@@ -95,12 +95,17 @@ func TestCatalogFormatArguments(t *testing.T) {
 			if !ok {
 				return true
 			}
-			selector, ok := call.Fun.(*ast.SelectorExpr)
-			if !ok || selector.Sel.Name != "Diagnosticf" {
-				return true
-			}
-			owner, ok := selector.X.(*ast.Ident)
-			if !ok || owner.Name != "common" {
+			switch fn := call.Fun.(type) {
+			case *ast.SelectorExpr:
+				owner, ok := fn.X.(*ast.Ident)
+				if !ok || owner.Name != "common" || fn.Sel.Name != "Diagnosticf" {
+					return true
+				}
+			case *ast.Ident:
+				if file.Name.Name != "providers" || fn.Name != "diagnosticf" {
+					return true
+				}
+			default:
 				return true
 			}
 			key, keyOK := stringLiteral(call.Args[0])

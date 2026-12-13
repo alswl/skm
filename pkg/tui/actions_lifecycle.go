@@ -21,22 +21,22 @@ func (m *model) archiveSelected() {
 	}
 	name, ref := entry.Name, m.svc.Repo.RelPath(entry.Path)
 	if entry.Status == common.StatusArchived {
-		m.submitJob("unarchive "+name, func(ctx context.Context) (any, error) {
+		m.submitJob(m.translation.Text("unarchive ")+name, func(ctx context.Context) (any, error) {
 			if _, err := m.svc.Unarchive(ctx, ref, engines.LifecycleOptions{}); err != nil {
 				return nil, err
 			}
-			return "unarchived " + name, nil
+			return m.translation.Text("unarchived ") + name, nil
 		})
 		return
 	}
 	m.confirm = &pages.Confirm{
 		Prompt: m.translation.Format("Archive %q? It will be uninstalled from all targets first.", name),
 		OnYes: func() {
-			m.submitJob("archive "+name, func(ctx context.Context) (any, error) {
+			m.submitJob(m.translation.Text("archive ")+name, func(ctx context.Context) (any, error) {
 				if _, err := m.svc.ArchiveWithUninstall(ctx, ref, engines.LifecycleOptions{}); err != nil {
 					return nil, err
 				}
-				return "archived " + name, nil
+				return m.translation.Text("archived ") + name, nil
 			})
 		},
 	}
@@ -57,11 +57,11 @@ func (m *model) deleteSelected() {
 	m.confirm = &pages.Confirm{
 		Prompt: m.translation.Format("Delete %q from the repository permanently?", name),
 		OnYes: func() {
-			m.submitJob("delete "+name, func(ctx context.Context) (any, error) {
+			m.submitJob(m.translation.Text("delete ")+name, func(ctx context.Context) (any, error) {
 				if _, err := m.svc.Delete(ctx, ref, engines.LifecycleOptions{Force: true}); err != nil {
 					return nil, err
 				}
-				return "deleted " + name, nil
+				return m.translation.Text("deleted ") + name, nil
 			})
 		},
 	}

@@ -65,23 +65,23 @@ func (m model) detailContent() string {
 	}
 	var out strings.Builder
 	out.WriteString(m.detail)
-	out.WriteString("\n\nInstallations\n")
+	out.WriteString(m.translation.Text("\n\nInstallations\n"))
 	switch {
 	case m.detailMachineLoading:
-		out.WriteString("  Scanning…\n")
+		out.WriteString(m.translation.Text("  Scanning…\n"))
 	case m.detailMachineError != nil:
-		fmt.Fprintf(&out, "  Error: %s\n", m.detailMachineError)
+		fmt.Fprintf(&out, m.translation.Text("  Error: %s\n"), m.translation.Error(m.detailMachineError))
 	case len(m.detailMachineItems) == 0:
-		out.WriteString("  None found\n")
+		out.WriteString(m.translation.Text("  None found\n"))
 	default:
 		for _, item := range m.detailMachineItems {
 			scope := item.Directory
 			if scope == "" {
-				scope = "user"
+				scope = m.translation.Text("user")
 			}
-			fmt.Fprintf(&out, "  %s  %s  %s  %s", scope, item.Target, item.Status, item.Path)
+			fmt.Fprintf(&out, "  %s  %s  %s  %s", scope, item.Target, m.translation.Text(item.Status), item.Path)
 			if item.Error != "" {
-				fmt.Fprintf(&out, ": %s", item.Error)
+				fmt.Fprintf(&out, ": %s", m.translation.ErrorText(item.Error, item.Diagnostic))
 			}
 			out.WriteByte('\n')
 		}

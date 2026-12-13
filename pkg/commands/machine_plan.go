@@ -237,7 +237,7 @@ on Linux, unrecognized filesystem types are blocked during preview.`,
 							return marshalErr
 						}
 						sum := sha256.Sum256(append([]byte("blocked-unlink\x00"), data...))
-						doc, planErr := makeMachinePlan("unlink", hex.EncodeToString(sum[:]), request, []common.InstallationPlanItem{{Directory: captureDirectory, Target: captureTarget, Path: unlinkPath, Status: "conflict", Error: err.Error()}})
+						doc, planErr := makeMachinePlan("unlink", hex.EncodeToString(sum[:]), request, []common.InstallationPlanItem{{Directory: captureDirectory, Target: captureTarget, Path: unlinkPath, Status: "conflict", Error: err.Error(), Diagnostic: err}})
 						if planErr != nil {
 							return planErr
 						}
@@ -430,7 +430,8 @@ installation conflicts are reported without overwriting existing objects.`,
 				return common.WithExitCode(common.Diagnosticf("plan.action_unsupported", "unsupported plan action %q", doc.Action), common.ExitError)
 			}
 			if err != nil {
-				single.Status, single.Error = "error", err.Error()
+				single.Status = "error"
+				single.SetDiagnostic(err)
 			}
 			if flagJSON {
 				if printErr := printJSON(cmd, services.MachineBatchResult{Items: []common.InstallationPlanItem{single}}); printErr != nil {

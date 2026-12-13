@@ -46,7 +46,7 @@ func New(cfg *config.Config, logger *common.Logger) (*Services, error) {
 		targetPlugins[p.ID()] = externalTargetDriver{p}
 	}
 	for _, f := range targetPluginFailures {
-		logger.Warn("target plugin load failed (isolated)", "path", f.Path, "err", f.Reason.Message)
+		logger.Warn("target plugin load failed (isolated)", "path", f.Path, "err", &f.Reason)
 	}
 
 	svc := &Services{
@@ -68,7 +68,11 @@ func New(cfg *config.Config, logger *common.Logger) (*Services, error) {
 // Cfg.Targets still load (FR-016).
 func (s *Services) logInvalidTargets() {
 	for _, inv := range s.Cfg.InvalidTargets {
-		s.Logger.Warn("invalid config target entry (isolated)", "reason", inv.Reason)
+		if inv.Diagnostic != nil {
+			s.Logger.Warn("invalid config target entry (isolated)", "reason", inv.Diagnostic)
+		} else {
+			s.Logger.Warn("invalid config target entry (isolated)", "reason", inv.Reason)
+		}
 	}
 }
 
@@ -80,7 +84,7 @@ func (s *Services) loadPlugins() {
 	loaded, failures := DiscoverPlugins(s.Cfg.PluginDirs, s.Logger)
 	for _, p := range loaded {
 		if err := s.Registry.Register(p); err != nil {
-			s.Logger.Warn("plugin registration skipped", "id", p.ID(), "err", err.Error())
+			s.Logger.Warn("plugin registration skipped", "id", p.ID(), "err", err)
 		}
 	}
 	s.Registry.SetLoadFailures(failures)

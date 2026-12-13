@@ -4,8 +4,9 @@ package dal
 
 import (
 	"encoding/binary"
-	"fmt"
 	"unsafe"
+
+	"github.com/alswl/skm/skm/pkg/common"
 
 	"golang.org/x/sys/unix"
 )
@@ -17,10 +18,10 @@ func machineCheckExclusiveRename(fd int) error {
 	// x/sys does not expose fgetattrlist; failure of this read-only query blocks unlink.
 	_, _, errno := unix.Syscall6(unix.SYS_FGETATTRLIST, uintptr(fd), uintptr(unsafe.Pointer(&attrs)), uintptr(unsafe.Pointer(&result[0])), uintptr(len(result)), 0, 0) //nolint:staticcheck
 	if errno != 0 {
-		return fmt.Errorf("query exclusive rename capability: %w", errno)
+		return common.Diagnosticf("dal.rename_probe", "query exclusive rename capability: %w", errno)
 	}
 	if !machineHasExclusiveRename(result) {
-		return fmt.Errorf("filesystem does not report exclusive rename support")
+		return common.Diagnosticf("dal.rename_unsupported", "filesystem does not report exclusive rename support")
 	}
 	return nil
 }

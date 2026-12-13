@@ -96,6 +96,13 @@ func init() {
 	pf.BoolVar(&flagForce, "force", false, "explicitly authorize overwrite/destructive actions")
 }
 
+func startupLogger() *common.Logger {
+	if flagJSON || !startupTranslation.Chinese() {
+		return common.NewLogger(flagTiming)
+	}
+	return common.NewPresentationLogger(flagTiming, startupTranslation.Text, startupTranslation.Error)
+}
+
 // servicesFor builds a Services instance from the global flags, resolving the
 // repository root and config. Command files call this from their RunE.
 func servicesFor(cmd *cobra.Command) (*services.Services, error) {
@@ -103,7 +110,7 @@ func servicesFor(cmd *cobra.Command) (*services.Services, error) {
 	if err != nil {
 		return nil, common.WithExitCode(err, common.ExitError)
 	}
-	return services.New(cfg, common.NewLogger(flagTiming))
+	return services.New(cfg, startupLogger())
 }
 
 func deployServicesFor(cmd *cobra.Command) (*services.Services, error) {
@@ -111,7 +118,7 @@ func deployServicesFor(cmd *cobra.Command) (*services.Services, error) {
 	if err != nil {
 		return nil, common.WithExitCode(err, common.ExitError)
 	}
-	return services.New(cfg, common.NewLogger(flagTiming))
+	return services.New(cfg, startupLogger())
 }
 
 // runTUI starts the Bubble Tea interface. It is only reachable when no known
@@ -121,7 +128,7 @@ func runTUI(ctx context.Context) error {
 	if err != nil {
 		return common.WithExitCode(err, common.ExitError)
 	}
-	svc, err := services.New(cfg, common.NewLogger(flagTiming))
+	svc, err := services.New(cfg, startupLogger())
 	if err != nil {
 		return common.WithExitCode(err, common.ExitError)
 	}

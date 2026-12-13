@@ -20,7 +20,7 @@ func (m *model) claimAndRepairSelected() {
 		return
 	}
 	name, path := entry.Name, entry.Path
-	m.submitJob("claim "+name, func(ctx context.Context) (any, error) {
+	m.submitJob(m.translation.Text("claim ")+name, func(ctx context.Context) (any, error) {
 		res, err := m.svc.ClaimSkill(ctx, path)
 		if err != nil {
 			return nil, err

@@ -133,8 +133,8 @@ func loadConfiguredTargets(raw []common.InstallTarget) (valid []common.InstallTa
 func normalizeTargets(raw []common.InstallTarget) (valid []common.InstallTarget, invalid []InvalidTarget) {
 	for _, t := range raw {
 		t = expandTarget(t)
-		if reason := ValidateTarget(t); reason != "" {
-			invalid = append(invalid, InvalidTarget{Reason: reason})
+		if reason := TargetValidationError(t); reason != nil {
+			invalid = append(invalid, InvalidTarget{Reason: reason.Error(), Diagnostic: reason})
 			continue
 		}
 		valid = append(valid, t)

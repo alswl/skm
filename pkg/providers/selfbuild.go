@@ -2,7 +2,6 @@ package providers
 
 import (
 	"context"
-	"fmt"
 )
 
 // SelfBuild is a synthetic, non-fetching provider: its id ("self-build")
@@ -43,5 +42,5 @@ func (SelfBuild) CanHandle(address string) bool { return false }
 // Fetch always fails: SelfBuild has nothing to fetch (CanHandle is always
 // false, so this should never be called).
 func (SelfBuild) Fetch(_ context.Context, address string) (string, error) {
-	return "", fmt.Errorf("self-build: nothing to fetch for %q", address)
+	return "", diagnosticf("provider.self_build", "self-build: nothing to fetch for %q", address)
 }

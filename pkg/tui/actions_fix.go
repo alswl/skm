@@ -66,7 +66,7 @@ func (m *model) fixSelected() {
 
 func (m *model) prepareSelectedFix(entry *common.Entry, ref string, broken []string) {
 	name := entry.Name
-	m.submitJob("prepare fix "+name, func(ctx context.Context) (any, error) {
+	m.submitJob(m.translation.Text("prepare fix ")+name, func(ctx context.Context) (any, error) {
 		return m.prepareFixPreview(ctx, entry, ref, broken), nil
 	})
 }
@@ -75,7 +75,7 @@ func (m *model) prepareSelectedFix(entry *common.Entry, ref string, broken []str
 // so they cannot be reached from an Entry selection. It is intentionally a
 // background scan: target directories and plugin inspectors may be slow.
 func (m *model) prepareOrphanDanglingFix() {
-	m.submitJob("inspect orphan dangling installs", func(ctx context.Context) (any, error) {
+	m.submitJob(m.translation.Text("inspect orphan dangling installs"), func(ctx context.Context) (any, error) {
 		items, err := m.svc.OrphanDangling(ctx)
 		if err != nil {
 			return nil, err
@@ -142,11 +142,11 @@ func (m *model) installState(path, target string) common.InstallState {
 func (m *model) showFixConfirmation(preview fixPreview) {
 	prompt := m.translation.Format("Fix %s? This will replace with managed installs: %s", preview.name, strings.Join(preview.targets, ", "))
 	if preview.diff != "" {
-		prompt += ". Review the diff before applying."
+		prompt += m.translation.Text(". Review the diff before applying.")
 	}
 	name, ref, broken := preview.name, preview.ref, preview.targets
 	m.confirm = &pages.Confirm{Prompt: prompt, Diff: preview.diff, OnYes: func() {
-		m.submitJob("fix "+name, func(ctx context.Context) (any, error) {
+		m.submitJob(m.translation.Text("fix ")+name, func(ctx context.Context) (any, error) {
 			result, err := m.svc.Install(ctx, ref, services.InstallOptions{Targets: broken, Force: true})
 			if err != nil {
 				return nil, err

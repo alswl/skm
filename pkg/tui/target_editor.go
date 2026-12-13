@@ -272,7 +272,7 @@ func (m *model) resolveStrategy(draft common.InstallTarget, kinds []common.Entry
 // FR-025), keeping the TUI a thin adapter with no direct writes.
 
 func (m *model) submitTargetAdd(draft common.InstallTarget) {
-	m.submitJob("add target "+draft.Name, func(_ context.Context) (any, error) {
+	m.submitJob(m.translation.Text("add target ")+draft.Name, func(_ context.Context) (any, error) {
 		if _, err := m.svc.TargetAdd(draft); err != nil {
 			return nil, err
 		}
@@ -281,7 +281,7 @@ func (m *model) submitTargetAdd(draft common.InstallTarget) {
 }
 
 func (m *model) submitTargetPathUpdate(name, path string) {
-	m.submitJob("update target "+name, func(_ context.Context) (any, error) {
+	m.submitJob(m.translation.Text("update target ")+name, func(_ context.Context) (any, error) {
 		if _, err := m.svc.TargetUpdate(name, func(t *common.InstallTarget) { t.Path = path }); err != nil {
 			return nil, err
 		}
@@ -290,7 +290,7 @@ func (m *model) submitTargetPathUpdate(name, path string) {
 }
 
 func (m *model) submitTargetRemove(name string) {
-	m.submitJob("remove target "+name, func(_ context.Context) (any, error) {
+	m.submitJob(m.translation.Text("remove target ")+name, func(_ context.Context) (any, error) {
 		if err := m.svc.TargetRemove(name); err != nil {
 			return nil, err
 		}
@@ -345,7 +345,7 @@ func (m model) targetsView() string {
 		}
 	}
 	for _, inv := range m.svc.Cfg.InvalidTargets {
-		body.WriteString(components.FitCell(rowGutter+components.StyleDim.Render(m.translation.Text("invalid: ")+inv.Reason), inner, lipgloss.NewStyle()) + "\n")
+		body.WriteString(components.FitCell(rowGutter+components.StyleDim.Render(m.translation.Text("invalid: ")+m.translation.ErrorText(inv.Reason, inv.Diagnostic)), inner, lipgloss.NewStyle()) + "\n")
 	}
 	return m.framedPage(" skm · targets ", strings.TrimRight(body.String(), "\n"), m.targetsHint())
 }

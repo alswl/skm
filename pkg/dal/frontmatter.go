@@ -2,9 +2,9 @@ package dal
 
 import (
 	"bytes"
-	"errors"
-	"fmt"
 	"strings"
+
+	"github.com/alswl/skm/skm/pkg/common"
 
 	"gopkg.in/yaml.v3"
 )
@@ -39,12 +39,12 @@ func ParseFrontmatter(data []byte) (*Frontmatter, []byte, error) {
 		}
 	}
 	if end < 0 {
-		return nil, nil, errors.New("unterminated frontmatter block")
+		return nil, nil, common.Diagnosticf("catalog.frontmatter_unterminated", "unterminated frontmatter block")
 	}
 	yamlBlock := strings.Join(lines[1:end], "\n")
 	var fm Frontmatter
 	if err := yaml.Unmarshal([]byte(yamlBlock), &fm); err != nil {
-		return nil, nil, fmt.Errorf("invalid frontmatter: %w", err)
+		return nil, nil, common.Diagnosticf("catalog.frontmatter_invalid", "invalid frontmatter: %w", err)
 	}
 	body := strings.Join(lines[end+1:], "\n")
 	return &fm, []byte(body), nil

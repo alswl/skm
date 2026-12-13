@@ -1,7 +1,6 @@
 package services
 
 import (
-	"fmt"
 	"slices"
 	"strings"
 
@@ -144,10 +143,11 @@ func (s *Services) TargetRemove(name string) error {
 
 // TargetValidateEntry is one result of `target validate`.
 type TargetValidateEntry struct {
-	Name      string  `json:"name"`
-	OK        bool    `json:"ok"`
-	PathState string  `json:"path_state"`
-	Error     *string `json:"error"`
+	Name       string  `json:"name"`
+	OK         bool    `json:"ok"`
+	PathState  string  `json:"path_state"`
+	Error      *string `json:"error"`
+	Diagnostic error   `json:"-"`
 	// name_rule/default_path/path_diverged mirror TargetInfo
 	// (006-deepseek-harness-target FR-004).
 	NameRule     string `json:"name_rule,omitempty"`
@@ -174,21 +174,21 @@ func (s *Services) TargetValidate(name string) *TargetValidateResult {
 		defPath, diverged := builtinDefault(defaults, t)
 		entry := TargetValidateEntry{Name: t.Name, PathState: config.PathState(t.Path), OK: true,
 			NameRule: t.NameRule, DefaultPath: defPath, PathDiverged: diverged}
-		if reason := config.ValidateTarget(t); reason != "" {
-			entry.OK = false
-			entry.Error = &reason
-		} else if reason := s.validatePluginStrategies(t); reason != "" {
-			entry.OK = false
-			entry.Error = &reason
+		issue := config.TargetValidationError(t)
+		if issue == nil {
+			issue = s.validatePluginStrategies(t)
 		}
-		if !entry.OK {
+		if issue != nil {
+			reason := issue.Error()
+			entry.OK, entry.Error, entry.Diagnostic = false, &reason, issue
 			res.Success = false
 		}
 		res.Results = append(res.Results, entry)
 	}
 	if name != "" && len(res.Results) == 0 {
-		reason := fmt.Sprintf("target %q not found", name)
-		res.Results = append(res.Results, TargetValidateEntry{Name: name, OK: false, Error: &reason})
+		issue := common.Diagnosticf("target.validate_missing", "target %q not found", name)
+		reason := issue.Error()
+		res.Results = append(res.Results, TargetValidateEntry{Name: name, OK: false, Error: &reason, Diagnostic: issue})
 		res.Success = false
 	}
 	return res
@@ -199,7 +199,7 @@ func (s *Services) TargetValidate(name string) *TargetValidateResult {
 // declared capability doesn't cover the kind it was assigned to — without
 // performing an install (spec.md edge case: an incompatible/unresolvable
 // strategy must be reported, not silently skipped).
-func (s *Services) validatePluginStrategies(t common.InstallTarget) string {
+func (s *Services) validatePluginStrategies(t common.InstallTarget) error {
 	for _, k := range t.EffectiveAccepts() {
 		strategy, ok := t.EffectiveStrategy(k)
 		if !ok || !strategy.IsPlugin() {
@@ -208,13 +208,13 @@ func (s *Services) validatePluginStrategies(t common.InstallTarget) string {
 		id := strategy.PluginID()
 		p, loaded := s.TargetPlugins[id]
 		if !loaded {
-			return fmt.Sprintf("kind %q strategy plugin %q is not loaded", k, id)
+			return common.Diagnosticf("target.validate_plugin_missing", "kind %q strategy plugin %q is not loaded", k, id)
 		}
 		if cap := p.Capability(); len(cap.Kinds) > 0 && !slices.Contains(cap.Kinds, k) {
-			return fmt.Sprintf("kind %q strategy plugin %q does not declare support for kind %q", k, id, k)
+			return common.Diagnosticf("target.validate_plugin_kind", "kind %q strategy plugin %q does not declare support for kind %q", k, id, k)
 		}
 	}
-	return ""
+	return nil
 }
 
 // TargetPluginInfo is one row of `target plugin list`, mirroring

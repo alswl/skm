@@ -586,22 +586,22 @@ func (m *model) openInstallsPicker(entry *common.Entry) {
 
 func (m *model) applyInstallChanges(ref, name string, installTargets, uninstallTargets, removeTargets []string) {
 	if len(installTargets) == 0 && len(uninstallTargets) == 0 && len(removeTargets) == 0 {
-		m.setStatus("installs: no changes for " + name)
+		m.setStatus(m.translation.Format("installs: no changes for %s", name))
 		return
 	}
 	if len(uninstallTargets) == 0 && len(removeTargets) == 0 {
 		m.runInstallChanges(ref, name, installTargets, nil, nil)
 		return
 	}
-	prompt := "Apply install changes for " + name + "?"
+	prompt := m.translation.Format("Apply install changes for %s?", name)
 	if len(installTargets) > 0 {
-		prompt += "\nInstall: " + strings.Join(installTargets, ", ")
+		prompt += m.translation.Text("\nInstall: ") + strings.Join(installTargets, ", ")
 	}
 	if len(uninstallTargets) > 0 {
-		prompt += "\nRemove: " + strings.Join(uninstallTargets, ", ")
+		prompt += m.translation.Text("\nRemove: ") + strings.Join(uninstallTargets, ", ")
 	}
 	if len(removeTargets) > 0 {
-		prompt += "\nRemove foreign object: " + strings.Join(removeTargets, ", ")
+		prompt += m.translation.Text("\nRemove foreign object: ") + strings.Join(removeTargets, ", ")
 	}
 	m.confirm = &pages.Confirm{Prompt: prompt, OnYes: func() {
 		m.runInstallChanges(ref, name, installTargets, uninstallTargets, removeTargets)
@@ -647,10 +647,10 @@ func (m *model) runInstallChanges(ref, name string, installTargets, uninstallTar
 		}
 	}
 	if len(installTargets) > 0 {
-		m.submitJobForce("installs "+name, attempt(false), attempt(true))
+		m.submitJobForce(m.translation.Text("installs ")+name, attempt(false), attempt(true))
 		return
 	}
-	m.submitJob("installs "+name, attempt(false))
+	m.submitJob(m.translation.Text("installs ")+name, attempt(false))
 }
 
 // runInstall submits an install/uninstall job scoped to the chosen targets.

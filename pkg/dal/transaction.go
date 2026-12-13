@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"sort"
 	"syscall"
+
+	"github.com/alswl/skm/skm/pkg/common"
 )
 
 // FileTransaction stages writes and can roll them back on failure (FR-034).
@@ -37,21 +39,21 @@ const (
 // already exist; rollback removes the copied file.
 func (t *FileTransaction) CopyFile(src, dst string) error {
 	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
-		return fmt.Errorf("transaction: prepare dir for %s: %w", dst, err)
+		return common.Diagnosticf("dal.tx_prepare", "transaction: prepare dir for %s: %w", dst, err)
 	}
 	if _, err := os.Lstat(dst); err == nil {
-		return fmt.Errorf("transaction: refusing to copy over existing %s", dst)
+		return common.Diagnosticf("dal.tx_copy_existing", "transaction: refusing to copy over existing %s", dst)
 	}
 	data, err := os.ReadFile(src)
 	if err != nil {
-		return fmt.Errorf("transaction: read %s: %w", src, err)
+		return common.Diagnosticf("dal.tx_read", "transaction: read %s: %w", src, err)
 	}
 	info, err := os.Stat(src)
 	if err != nil {
-		return fmt.Errorf("transaction: stat %s: %w", src, err)
+		return common.Diagnosticf("dal.tx_stat", "transaction: stat %s: %w", src, err)
 	}
 	if err := os.WriteFile(dst, data, info.Mode().Perm()); err != nil {
-		return fmt.Errorf("transaction: copy %s -> %s: %w", src, dst, err)
+		return common.Diagnosticf("dal.tx_copy", "transaction: copy %s -> %s: %w", src, dst, err)
 	}
 	t.ops = append(t.ops, txOp{kind: txWrite, dst: dst})
 	return nil
@@ -63,13 +65,13 @@ func (t *FileTransaction) CopyFile(src, dst string) error {
 // different volume than the repository).
 func (t *FileTransaction) MoveStage(src, dst string) error {
 	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
-		return fmt.Errorf("transaction: prepare dir for %s: %w", dst, err)
+		return common.Diagnosticf("dal.tx_prepare", "transaction: prepare dir for %s: %w", dst, err)
 	}
 	var backup string
 	if _, err := os.Lstat(dst); err == nil {
 		backup = backupName(dst)
 		if err := os.Rename(dst, backup); err != nil {
-			return fmt.Errorf("transaction: backup %s: %w", dst, err)
+			return common.Diagnosticf("dal.tx_backup", "transaction: backup %s: %w", dst, err)
 		}
 	}
 	if err := os.Rename(src, dst); err != nil {
@@ -83,16 +85,16 @@ func (t *FileTransaction) MoveStage(src, dst string) error {
 				// A failed fallback may have left a nonempty destination;
 				// remove that partial copy before restoring the original slot.
 				if cleanupErr := os.RemoveAll(dst); cleanupErr != nil {
-					return fmt.Errorf("transaction: copy failed: %w; cleanup %s: %v (backup %s)", err, dst, cleanupErr, backup)
+					return common.Diagnosticf("dal.tx_cleanup", "transaction: copy failed: %w; cleanup %s: %v (backup %s)", err, dst, cleanupErr, backup)
 				}
 			}
 		}
 		if backup != "" {
 			if restoreErr := os.Rename(backup, dst); restoreErr != nil {
-				return fmt.Errorf("transaction: move failed: %w; restore %s: %v", err, backup, restoreErr)
+				return common.Diagnosticf("dal.tx_restore", "transaction: move failed: %w; restore %s: %v", err, backup, restoreErr)
 			}
 		}
-		return fmt.Errorf("transaction: move %s -> %s: %w", src, dst, err)
+		return common.Diagnosticf("dal.tx_move", "transaction: move %s -> %s: %w", src, dst, err)
 	}
 	t.ops = append(t.ops, txOp{kind: txMove, dst: dst, backup: backup})
 	return nil
@@ -114,13 +116,13 @@ func (t *FileTransaction) ReserveDirectory(dst string) error {
 // CreateLink records a symlink creation at dst pointing at src.
 func (t *FileTransaction) CreateLink(src, dst string) error {
 	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
-		return fmt.Errorf("transaction: prepare dir for %s: %w", dst, err)
+		return common.Diagnosticf("dal.tx_prepare", "transaction: prepare dir for %s: %w", dst, err)
 	}
 	if _, err := os.Lstat(dst); err == nil {
-		return fmt.Errorf("transaction: refusing to link over existing %s", dst)
+		return common.Diagnosticf("dal.tx_link_existing", "transaction: refusing to link over existing %s", dst)
 	}
 	if err := os.Symlink(src, dst); err != nil {
-		return fmt.Errorf("transaction: symlink %s -> %s: %w", dst, src, err)
+		return common.Diagnosticf("dal.tx_symlink", "transaction: symlink %s -> %s: %w", dst, src, err)
 	}
 	t.ops = append(t.ops, txOp{kind: txLink, dst: dst})
 	return nil
@@ -134,13 +136,13 @@ func (t *FileTransaction) RemoveManaged(dst string) error {
 	if err != nil {
 		// Not a symlink; try plain remove only for directories we manage.
 		if err := os.RemoveAll(dst); err != nil {
-			return fmt.Errorf("transaction: remove %s: %w", dst, err)
+			return common.Diagnosticf("dal.tx_remove", "transaction: remove %s: %w", dst, err)
 		}
 		t.ops = append(t.ops, txOp{kind: txRemove, dst: dst})
 		return nil
 	}
 	if err := os.Remove(dst); err != nil {
-		return fmt.Errorf("transaction: remove %s: %w", dst, err)
+		return common.Diagnosticf("dal.tx_remove", "transaction: remove %s: %w", dst, err)
 	}
 	// Recreate on rollback.
 	t.ops = append(t.ops, txOp{kind: txRemove, dst: dst, backup: target})
@@ -152,7 +154,7 @@ func (t *FileTransaction) RemoveManaged(dst string) error {
 func (t *FileTransaction) BackupRemove(dst string) error {
 	backup := backupName(dst)
 	if err := os.Rename(dst, backup); err != nil {
-		return fmt.Errorf("transaction: backup remove %s: %w", dst, err)
+		return common.Diagnosticf("dal.tx_backup_remove", "transaction: backup remove %s: %w", dst, err)
 	}
 	t.ops = append(t.ops, txOp{kind: txBackupRemove, dst: dst, backup: backup})
 	return nil

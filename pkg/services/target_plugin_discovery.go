@@ -2,7 +2,6 @@ package services
 
 import (
 	"errors"
-	"fmt"
 	"sync"
 
 	"github.com/alswl/skm/skm/pkg/common"
@@ -40,12 +39,13 @@ func DiscoverTargetPlugins(baseDirs []string, logger *common.Logger) ([]*TargetP
 		p, err := loaded[i].p, loaded[i].err
 		if err != nil {
 			reason := toTargetPluginError(err)
-			logger.Warn("target plugin load failed (isolated)", "path", path, "err", reason.Message)
+			logger.Warn("target plugin load failed (isolated)", "path", path, "err", &reason)
 			failures = append(failures, PluginLoadFailure{Path: path, Reason: reason})
 			continue
 		}
 		if seen[p.ID()] {
-			reason := TargetPluginError{Code: CodeTargetDuplicateID, Message: fmt.Sprintf("duplicate id %q rejected in favor of the first", p.ID())}
+			detail := common.Diagnosticf("plugin.duplicate", "duplicate id %q rejected in favor of the first", p.ID())
+			reason := TargetPluginError{Code: CodeTargetDuplicateID, Message: detail.Error(), Diagnostic: detail}
 			logger.Warn("duplicate target plugin id rejected in favor of the first", "id", p.ID(), "path", path)
 			failures = append(failures, PluginLoadFailure{Path: path, ID: p.ID(), Reason: reason})
 			continue
@@ -68,5 +68,5 @@ func toTargetPluginError(err error) TargetPluginError {
 	if errors.As(err, &pe) {
 		return *pe
 	}
-	return TargetPluginError{Code: CodeTargetProtocolError, Message: err.Error()}
+	return TargetPluginError{Code: CodeTargetProtocolError, Message: err.Error(), Diagnostic: err}
 }

@@ -42,11 +42,11 @@ func (s *Services) PlanMachineCapture(directory, target, path string) (*MachineC
 	}
 	absolute, err := filepath.Abs(path)
 	if err != nil {
-		return nil, err
+		return nil, common.Diagnosticf("capture.absolute", "%w", err)
 	}
 	parent, err := filepath.EvalSymlinks(filepath.Dir(absolute))
 	if err != nil && !os.IsNotExist(err) {
-		return nil, err
+		return nil, common.Diagnosticf("capture.parent", "%w", err)
 	}
 	if err == nil {
 		absolute = filepath.Join(parent, filepath.Base(absolute))
@@ -82,7 +82,7 @@ func (s *Services) PlanMachineCapture(directory, target, path string) (*MachineC
 		}
 		plan.Link, err = os.Readlink(absolute)
 		if err != nil {
-			return nil, err
+			return nil, common.Diagnosticf("capture.readlink", "%w", err)
 		}
 		entry, err := s.ResolveEntry(item.Skill)
 		if err != nil || entry == nil {
@@ -90,7 +90,7 @@ func (s *Services) PlanMachineCapture(directory, target, path string) (*MachineC
 		}
 		plan.Content, err = dal.DirHash(entry.Path, nil)
 		if err != nil {
-			return nil, err
+			return nil, common.Diagnosticf("capture.hash", "%w", err)
 		}
 		linkTarget, err := filepath.EvalSymlinks(absolute)
 		if err != nil {

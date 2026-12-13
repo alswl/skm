@@ -3,7 +3,6 @@ package engines
 import (
 	"context"
 	"errors"
-	"fmt"
 	"io/fs"
 	"os"
 	"os/exec"
@@ -16,8 +15,9 @@ import (
 
 // WorktreeDiscovery is either a Git root or a diagnostic for a candidate.
 type WorktreeDiscovery struct {
-	Path  string
-	Error string
+	Path       string
+	Error      string
+	Diagnostic error `json:"-" yaml:"-"`
 }
 
 // DiscoverWorktrees finds Git roots, omitting individual discovery errors.
@@ -50,7 +50,7 @@ func DiscoverWorktreesReport(ctx context.Context, parent string) ([]WorktreeDisc
 		return nil, err
 	}
 	if !info.IsDir() {
-		return nil, fmt.Errorf("discovery parent %q is not a directory", parent)
+		return nil, common.Diagnosticf("directory.inspect_parent", "discovery parent %q is not a directory", parent)
 	}
 	found := []WorktreeDiscovery{}
 	seen := make(map[string]bool)
@@ -59,7 +59,7 @@ func DiscoverWorktreesReport(ctx context.Context, parent string) ([]WorktreeDisc
 			if path == root {
 				return walkErr
 			}
-			found = append(found, WorktreeDiscovery{Path: path, Error: walkErr.Error()})
+			found = append(found, WorktreeDiscovery{Path: path, Error: walkErr.Error(), Diagnostic: walkErr})
 			return nil
 		}
 		if !entry.IsDir() {
@@ -72,7 +72,7 @@ func DiscoverWorktreesReport(ctx context.Context, parent string) ([]WorktreeDisc
 			if os.IsNotExist(err) {
 				return nil
 			}
-			found = append(found, WorktreeDiscovery{Path: path, Error: err.Error()})
+			found = append(found, WorktreeDiscovery{Path: path, Error: err.Error(), Diagnostic: err})
 			return nil
 		}
 		cmd := exec.CommandContext(ctx, "git", "-C", path, "rev-parse", "--show-toplevel")
@@ -83,14 +83,15 @@ func DiscoverWorktreesReport(ctx context.Context, parent string) ([]WorktreeDisc
 			}
 			var exitErr *exec.ExitError
 			if errors.As(err, &exitErr) {
-				found = append(found, WorktreeDiscovery{Path: path, Error: "cannot inspect Git root: " + err.Error()})
+				diagnosis := common.Diagnosticf("directory.inspect_root", "cannot inspect Git root: %w", err)
+				found = append(found, WorktreeDiscovery{Path: path, Error: diagnosis.Error(), Diagnostic: diagnosis})
 				return nil
 			}
 			return common.Diagnosticf("directory.inspect_git", "inspect Git directory %q: %w", path, err)
 		}
 		worktree, err := filepath.EvalSymlinks(strings.TrimSpace(string(output)))
 		if err != nil {
-			found = append(found, WorktreeDiscovery{Path: path, Error: err.Error()})
+			found = append(found, WorktreeDiscovery{Path: path, Error: err.Error(), Diagnostic: err})
 			return nil
 		}
 		if worktree == path && !seen[worktree] {
@@ -114,7 +115,7 @@ func MachineGitSlotStatus(root, path string) (string, error) {
 		return "", err
 	}
 	if rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) || filepath.IsAbs(rel) {
-		return "", fmt.Errorf("destination outside directory")
+		return "", common.Diagnosticf("machine.destination.outside", "destination outside directory")
 	}
 	tracked, err := exec.Command("git", "-C", root, "ls-files", "-z", "--", rel).Output()
 	if err != nil {

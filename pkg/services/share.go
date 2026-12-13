@@ -2,7 +2,6 @@ package services
 
 import (
 	"context"
-	"fmt"
 	"net/url"
 	"path/filepath"
 	"sort"
@@ -35,10 +34,11 @@ type ShareEntrySummary struct {
 
 // ShareCreateResult is the CLI/TUI-facing result of `share create`.
 type ShareCreateResult struct {
-	Payload  string              `json:"payload"`
-	Command  string              `json:"command"`
-	Entries  []ShareEntrySummary `json:"entries"`
-	Warnings []string            `json:"warnings,omitempty"`
+	Payload            string              `json:"payload"`
+	Command            string              `json:"command"`
+	Entries            []ShareEntrySummary `json:"entries"`
+	Warnings           []string            `json:"warnings,omitempty"`
+	WarningDiagnostics []error             `json:"-"`
 }
 
 // ShareItemResult's outcome is independent per entry: one entry's failure
@@ -85,6 +85,7 @@ func (s *Services) CreateShare(_ context.Context, names []string, onProgress Sha
 	}
 
 	var warnings []string
+	var warningDiagnostics []error
 	items := make([]ShareEntry, 0, len(entries))
 	summaries := make([]ShareEntrySummary, 0, len(entries))
 	seen := make(map[string]bool, len(entries))
@@ -97,11 +98,12 @@ func (s *Services) CreateShare(_ context.Context, names []string, onProgress Sha
 		}
 		source, ok := s.shareSource(entry)
 		if !ok {
-			reason := fmt.Sprintf("entry %q has no shareable source", entry.Name)
+			reason := common.Diagnosticf("share.entry_no_source", "entry %q has no shareable source", entry.Name)
 			if explicit {
 				return nil, common.WithExitCode(common.Diagnosticf("share.error", "share: %s", reason), common.ExitObject)
 			}
-			warnings = append(warnings, reason)
+			warnings = append(warnings, reason.Error())
+			warningDiagnostics = append(warningDiagnostics, reason)
 			continue
 		}
 		seen[key] = true
@@ -123,7 +125,7 @@ func (s *Services) CreateShare(_ context.Context, names []string, onProgress Sha
 		Payload:  token,
 		Command:  "skm share apply '" + token + "'",
 		Entries:  summaries,
-		Warnings: warnings,
+		Warnings: warnings, WarningDiagnostics: warningDiagnostics,
 	}, nil
 }
 

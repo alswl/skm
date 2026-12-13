@@ -24,7 +24,7 @@ var targetPluginListCmd = &cobra.Command{
 			if p.Loaded {
 				fmt.Fprintf(cmd.OutOrStdout(), "%-14s %-8v %s\n", p.ID, p.Kinds, p.Description)
 			} else {
-				fmt.Fprintf(cmd.OutOrStdout(), startupTranslation.Text("%-14s FAILED: %s\n"), orDashStr(p.ID), p.Error.Message)
+				fmt.Fprintf(cmd.OutOrStdout(), startupTranslation.Text("%-14s FAILED: %s\n"), orDashStr(p.ID), startupTranslation.Error(p.Error))
 			}
 		}
 		return nil

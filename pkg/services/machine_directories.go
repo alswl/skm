@@ -31,6 +31,7 @@ type MachineDiscovery struct {
 	Directory  string `json:"directory,omitempty"`
 	Registered bool   `json:"registered"`
 	Error      string `json:"error,omitempty"`
+	Diagnostic error  `json:"-"`
 }
 
 // DiscoverDirectories finds Git roots beneath the selected parent.
@@ -57,7 +58,7 @@ func (s *Services) DiscoverDirectoriesReport(ctx context.Context, parent string)
 	result := make([]MachineDiscovery, 0, len(found))
 	for _, item := range found {
 		id := registered[item.Path]
-		result = append(result, MachineDiscovery{Path: item.Path, Directory: id, Registered: id != "", Error: item.Error})
+		result = append(result, MachineDiscovery{Path: item.Path, Directory: id, Registered: id != "", Error: item.Error, Diagnostic: item.Diagnostic})
 	}
 	return result, nil
 }

@@ -93,7 +93,7 @@ func (m *model) showTagList(msg tagCatalogMsg) {
 	}
 	prelude := ""
 	if len(items) == 0 {
-		prelude = "No tags. Open Directories to register or tag a directory."
+		prelude = m.translation.Text("No tags. Open Directories to register or tag a directory.")
 	}
 	m.picker = &pages.Picker{Title: m.translation.Text("Tags"), Prelude: prelude, Single: true, Items: items, Hint: "enter view  esc back",
 		OnCancel: msg.returnTo,
@@ -118,7 +118,7 @@ func (m *model) showTag(msg tagCatalogMsg, tag string) {
 			members = append(members, dir.ID)
 			label := "Member · " + dir.ID
 			if dir.Path == "" {
-				label += " · missing local path"
+				label += m.translation.Text(" · missing local path")
 			}
 			items = append(items, pages.PickerItem{Label: label, Value: "member"})
 		}
@@ -192,7 +192,7 @@ func (m *model) showTagDeclaration(msg tagCatalogMsg, tag string, declaration co
 				plan, err := svc.PlanMachineDrop(declaration)
 				change := tagMutationMsg{err: err}
 				if err == nil {
-					change.prompt = "Drop " + installationDeclarationLabel(declaration) + "? Links stay in place."
+					change.prompt = m.translation.Format("Drop %s? Links stay in place.", installationDeclarationLabel(declaration))
 					change.apply = func(ctx context.Context) error { return svc.ApplyMachineDrop(ctx, *plan) }
 				}
 				return change

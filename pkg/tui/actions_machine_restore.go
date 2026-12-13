@@ -101,7 +101,7 @@ func (m *model) acceptMachineRestorePlan(msg machineRestorePlanMsg) {
 	}}
 	if len(missing) > 0 {
 		slices.Sort(missing)
-		m.confirm.Prompt += "\nSet local path for: " + strings.Join(missing, ", ")
+		m.confirm.Prompt += m.translation.Text("\nSet local path for: ") + strings.Join(missing, ", ")
 		m.confirm.OnSetPath = func() {
 			if !m.machine.open || msg.sequence != m.machine.sequence {
 				return
@@ -119,7 +119,7 @@ func (m *model) acceptMachineRestorePlan(msg machineRestorePlanMsg) {
 		}
 	}
 	if gitVisible > 0 && !plan.Request.AllowUnignored {
-		m.confirm.Prompt += "\nSome links would appear in git status and are skipped."
+		m.confirm.Prompt += m.translation.Text("\nSome links would appear in git status and are skipped.")
 		m.confirm.OnIncludeGitVisible = func() {
 			if m.machine.open && msg.sequence == m.machine.sequence {
 				m.requestMachineRestore(true)
@@ -158,7 +158,7 @@ func (m *model) acceptMachineRestoreDone(msg machineRestoreDoneMsg) tea.Cmd {
 	cmd := m.startMachineScan()
 	if partial && retry != nil {
 		m.machine.retryPreview = retry
-		m.machine.result += "\nPress v to preview the remaining work again"
+		m.machine.result += m.translation.Text("\nPress v to preview the remaining work again")
 	}
 	return cmd
 }

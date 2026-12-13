@@ -2,7 +2,6 @@ package services
 
 import (
 	"errors"
-	"fmt"
 	"sync"
 
 	"github.com/alswl/skm/skm/pkg/common"
@@ -49,12 +48,13 @@ func DiscoverPlugins(baseDirs []string, logger *common.Logger) ([]providers.Prov
 		p, err := loaded[i].p, loaded[i].err
 		if err != nil {
 			reason := toProviderError(err)
-			logger.Warn("plugin load failed (isolated)", "path", path, "err", reason.Message)
+			logger.Warn("plugin load failed (isolated)", "path", path, "err", &reason)
 			failures = append(failures, providers.ProviderLoadFailure{Path: path, Reason: reason})
 			continue
 		}
 		if seen[p.ID()] {
-			reason := providers.ProviderError{Code: providers.CodeDuplicateID, Message: fmt.Sprintf("duplicate id %q rejected in favor of the first", p.ID())}
+			detail := common.Diagnosticf("plugin.duplicate", "duplicate id %q rejected in favor of the first", p.ID())
+			reason := providers.ProviderError{Code: providers.CodeDuplicateID, Message: detail.Error(), Diagnostic: detail}
 			logger.Warn("duplicate plugin id rejected in favor of the first", "id", p.ID(), "path", path)
 			failures = append(failures, providers.ProviderLoadFailure{Path: path, ID: p.ID(), Reason: reason})
 			continue
@@ -76,5 +76,5 @@ func toProviderError(err error) providers.ProviderError {
 	if errors.As(err, &pe) {
 		return *pe
 	}
-	return providers.ProviderError{Code: providers.CodeProtocolError, Message: err.Error()}
+	return providers.ProviderError{Code: providers.CodeProtocolError, Message: err.Error(), Diagnostic: err}
 }

@@ -206,6 +206,7 @@ type Entry struct {
 	ProviderID  *string
 	Group       *string
 	Error       *string
+	Diagnostic  error `json:"-" yaml:"-"`
 	Origin      *Origin
 	// UpstreamPath is the skills/ directory when Path selects its fork in
 	// skills-fork/; empty for an entry without a fork.

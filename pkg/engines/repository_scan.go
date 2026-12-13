@@ -1,7 +1,6 @@
 package engines
 
 import (
-	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -105,8 +104,8 @@ func (r *Repository) buildNonStandardEntry(dir string, kind common.EntryKind) *c
 	if err != nil {
 		rel = dir
 	}
-	note := fmt.Sprintf("non-standard location %q; expected under %s/<provider>/[<group>/]<name>/", rel, kind.TopDir())
-	e.Error = strPtr(note)
+	e.Diagnostic = common.Diagnosticf("catalog.location", "non-standard location %q; expected under %s/<provider>/[<group>/]<name>/", rel, kind.TopDir())
+	e.Error = strPtr(e.Diagnostic.Error())
 
 	data, err := os.ReadFile(filepath.Join(dir, kind.MarkerFile()))
 	if err != nil {
@@ -135,7 +134,8 @@ func (r *Repository) buildNonStandardFileEntry(path string) *common.Entry {
 	if err != nil {
 		rel = path
 	}
-	e.Error = strPtr(fmt.Sprintf("non-standard location %q; expected under commands/<provider>/<name>.md", rel))
+	e.Diagnostic = common.Diagnosticf("catalog.command_location", "non-standard location %q; expected under commands/<provider>/<name>.md", rel)
+	e.Error = strPtr(e.Diagnostic.Error())
 
 	data, err := os.ReadFile(path)
 	if err != nil {
@@ -301,7 +301,7 @@ func (r *Repository) buildDirEntry(dir, modeID, group string, kind common.EntryK
 		} else if dal.PathExists(filepath.Join(dir, "command.md")) {
 			e.Kind = common.KindCommand
 		} else {
-			return errEntry(e, "missing marker (SKILL.md or command.md)")
+			return errEntry(e, common.Diagnosticf("catalog.marker_missing", "missing marker (SKILL.md or command.md)"))
 		}
 	} else {
 		e.Kind = kind
@@ -324,7 +324,7 @@ func (r *Repository) buildFileEntry(path, modeID, group string, status common.St
 func (r *Repository) finishEntry(e *common.Entry, marker string, requireName bool) *common.Entry {
 	data, err := os.ReadFile(marker)
 	if err != nil {
-		return errEntry(e, "cannot read marker: "+err.Error())
+		return errEntry(e, common.Diagnosticf("catalog.marker_read", "cannot read marker: %w", err))
 	}
 	fm, _, err := dal.ParseFrontmatter(data)
 	if err != nil {
@@ -332,20 +332,20 @@ func (r *Repository) finishEntry(e *common.Entry, marker string, requireName boo
 		// entry so it can be inspected and repaired. The directory name is the
 		// same safe fallback used when the name field is absent.
 		e.Name = filepath.Base(e.Path)
-		return errEntry(e, err.Error())
+		return errEntry(e, err)
 	}
 	name := fm.Name
 	if name == "" {
 		if requireName {
 			// Keep the entry identifiable by its on-disk identity.
 			e.Name = filepath.Base(e.Path)
-			return errEntry(e, "frontmatter missing required field: name")
+			return errEntry(e, common.Diagnosticf("catalog.name_missing", "frontmatter missing required field: name"))
 		}
 		name = fileStem(marker)
 	}
 	if fm.Description == "" {
 		e.Name = name
-		return errEntry(e, "frontmatter missing required field: description")
+		return errEntry(e, common.Diagnosticf("catalog.description_missing", "frontmatter missing required field: description"))
 	}
 	e.Name = name
 	e.Description = fm.Description
@@ -358,7 +358,7 @@ func (r *Repository) finishEntry(e *common.Entry, marker string, requireName boo
 		if o, err := dal.ReadMeta(e.Path); err == nil {
 			e.Origin = o
 			if o.ProviderID != nil && *o.ProviderID != "" && *o.ProviderID != *e.ProviderID {
-				return errEntry(e, fmt.Sprintf("mode_id mismatch: origin %q != directory %q", *o.ProviderID, *e.ProviderID))
+				return errEntry(e, common.Diagnosticf("catalog.mode_mismatch", "mode_id mismatch: origin %q != directory %q", *o.ProviderID, *e.ProviderID))
 			}
 		}
 	}
@@ -366,9 +366,10 @@ func (r *Repository) finishEntry(e *common.Entry, marker string, requireName boo
 }
 
 // errEntry marks an entry as an error with the given reason.
-func errEntry(e *common.Entry, reason string) *common.Entry {
+func errEntry(e *common.Entry, diagnostic error) *common.Entry {
 	e.Status = common.StatusError
-	e.Error = strPtr(reason)
+	e.Error = strPtr(diagnostic.Error())
+	e.Diagnostic = diagnostic
 	return e
 }
 

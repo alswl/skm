@@ -110,3 +110,47 @@ func TestE2EPlanAppliesAcrossLanguages(t *testing.T) {
 		})
 	}
 }
+
+func TestE2ELocalizedProviderAndPluginFailures(t *testing.T) {
+	base := t.TempDir()
+	t.Setenv("HOME", filepath.Join(base, "home"))
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(base, "xdg"))
+	t.Setenv("SKM_ROOT", "")
+	cfg, repo := filepath.Join(base, "config"), filepath.Join(base, "repo")
+	writeTestFile(t, repo, "skills/local/demo/SKILL.md", "---\nname: demo\ndescription: Demo\n---\n")
+	pluginRoot := filepath.Join(base, "plugins")
+	t.Setenv("SKM_PLUGINS_DIR", pluginRoot)
+	for _, family := range []string{"providers", "targets"} {
+		rel := filepath.Join(family, "broken")
+		writeTestFile(t, pluginRoot, rel, "#!/bin/sh\nprintf 'fixture: invalid response\\n'\n")
+		require.NoError(t, os.Chmod(filepath.Join(pluginRoot, rel), 0o755))
+	}
+	stub := filepath.Join(base, "bin")
+	writeTestFile(t, stub, "git", "#!/bin/sh\nprintf 'FIXTURE git offline\\n' >&2\nexit 128\n")
+	require.NoError(t, os.Chmod(filepath.Join(stub, "git"), 0o755))
+	t.Setenv("PATH", stub+string(os.PathListSeparator)+os.Getenv("PATH"))
+	run := func(locale string, args ...string) (string, string, int) {
+		t.Helper()
+		t.Setenv("LC_ALL", locale)
+		return e2eRun(t, append(args, "--config", cfg, "--root", repo)...)
+	}
+	_, stderr, code := run("zh_CN.UTF-8", "import", "https://github.com/fixture/offline.git", "--provider", "github")
+	require.Equal(t, 2, code)
+	require.Contains(t, stderr, "git 克隆")
+	require.Contains(t, stderr, "FIXTURE git offline")
+	out, stderr, code := run("zh_CN.UTF-8", "provider", "list")
+	require.Zero(t, code, stderr)
+	require.Contains(t, out, "JSON 响应无效")
+	require.Contains(t, stderr, "加载插件失败")
+	require.Contains(t, stderr, "加载目标插件失败")
+	en, _, code := run("en_US.UTF-8", "provider", "list", "--json")
+	require.Zero(t, code)
+	zh, stderr, code := run("zh_CN.UTF-8", "provider", "list", "--json")
+	require.Zero(t, code)
+	require.Equal(t, en, zh)
+	providers := e2eJSON(t, zh)["providers"].([]any)
+	report := providers[len(providers)-1].(map[string]any)
+	diagnostic := report["error"].(map[string]any)
+	require.Equal(t, "protocol_error", diagnostic["code"])
+	require.Contains(t, stderr, "invalid JSON response")
+}

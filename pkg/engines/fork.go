@@ -1,7 +1,6 @@
 package engines
 
 import (
-	"fmt"
 	"os"
 	"path/filepath"
 
@@ -51,11 +50,15 @@ func (r *Repository) attachForks(entries []*common.Entry) []*common.Entry {
 		}
 		fe := r.buildDirEntry(fork, *up.ProviderID, group, common.KindSkill, common.StatusActive)
 		if fe.Status != common.StatusActive {
-			entries[i] = errEntry(up, "fork: "+*fe.Error+"; fix skills-fork/ or run fork --replace/--discard")
+			var detail any = *fe.Error
+			if fe.Diagnostic != nil {
+				detail = fe.Diagnostic
+			}
+			entries[i] = errEntry(up, common.Diagnosticf("catalog.fork_invalid", "fork: %s; fix skills-fork/ or run fork --replace/--discard", detail))
 			continue
 		}
 		if fe.Name != up.Name {
-			entries[i] = errEntry(up, fmt.Sprintf("fork: name %q differs from upstream %q", fe.Name, up.Name))
+			entries[i] = errEntry(up, common.Diagnosticf("catalog.fork_name", "fork: name %q differs from upstream %q", fe.Name, up.Name))
 			continue
 		}
 		fe.Origin, fe.UpstreamPath = up.Origin, up.Path

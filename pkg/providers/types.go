@@ -16,9 +16,12 @@ type Capability struct {
 // of the constants below; unrecognized codes from legacy plugin responses
 // (bare error strings) map to CodeFetchFailed.
 type ProviderError struct {
-	Code    string `json:"code"`
-	Message string `json:"message"`
+	Code       string `json:"code"`
+	Message    string `json:"message"`
+	Diagnostic error  `json:"-"`
 }
+
+func (e *ProviderError) DiagnosticDetail() error { return e.Diagnostic }
 
 func (e *ProviderError) Error() string { return e.Message }
 

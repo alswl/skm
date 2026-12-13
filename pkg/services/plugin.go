@@ -28,7 +28,12 @@ type PluginInfo struct {
 	Target *common.InstallTarget `json:"target,omitempty"`
 	// Hint explains what is still missing when a target plugin was linked but
 	// no target could be registered from it — linking alone installs nothing.
-	Hint string `json:"hint,omitempty"`
+	Hint           string `json:"hint,omitempty"`
+	HintDiagnostic error  `json:"-"`
+}
+
+func (info *PluginInfo) setHint(diagnostic error) {
+	info.Hint, info.HintDiagnostic = diagnostic.Error(), diagnostic
 }
 
 // PluginListResult is the CLI JSON report for `skm plugin list`.
@@ -114,15 +119,14 @@ func (s *Services) PluginAdd(source, kind, name string, force bool) (*PluginInfo
 func (s *Services) registerPluginTarget(info *PluginInfo, path string, force bool) {
 	plugin, err := NewTargetPlugin(path)
 	if err != nil {
-		info.Hint = fmt.Sprintf("linked, but the plugin did not load: %v", err)
+		info.setHint(common.Diagnosticf("plugin.hint_load", "linked, but the plugin did not load: %v", err))
 		return
 	}
 	cap := plugin.Capability()
 	kinds := cap.Kinds
 	if cap.TargetPath == "" || len(kinds) == 0 {
-		info.Hint = fmt.Sprintf("a target plugin is an install strategy, not a target — register one that uses it:\n"+
-			"  skm target add --name %s --path <install dir> --accepts %s%s",
-			cap.ID, kindsList(kinds), strategyFlags(kinds, cap.ID))
+		info.setHint(common.Diagnosticf("plugin.hint_register", "a target plugin is an install strategy, not a target — register one that uses it:\n  skm target add --name %s --path <install dir> --accepts %s%s",
+			cap.ID, kindsList(kinds), strategyFlags(kinds, cap.ID)))
 		return
 	}
 
@@ -137,9 +141,9 @@ func (s *Services) registerPluginTarget(info *PluginInfo, path string, force boo
 	registered, err := s.registerTarget(target, force)
 	switch {
 	case err != nil:
-		info.Hint = fmt.Sprintf("linked, but registering target %q failed: %v", cap.ID, err)
+		info.setHint(common.Diagnosticf("plugin.hint_register_failed", "linked, but registering target %q failed: %v", cap.ID, err))
 	case registered == nil:
-		info.Hint = fmt.Sprintf("target %q already exists and was left as it is; pass --force to update it to what the plugin declares", cap.ID)
+		info.setHint(common.Diagnosticf("plugin.hint_exists", "target %q already exists and was left as it is; pass --force to update it to what the plugin declares", cap.ID))
 	default:
 		info.Target = registered
 	}

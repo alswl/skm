@@ -2,7 +2,6 @@ package services
 
 import (
 	"context"
-	"fmt"
 	"path/filepath"
 	"strings"
 
@@ -248,7 +247,7 @@ func (s *Services) installLinks(entry *common.Entry) {
 }
 
 func notFound(action, name string) error {
-	return common.WithExitCode(fmt.Errorf("%s: entry %q not found", action, name), common.ExitObject)
+	return common.WithExitCode(common.Diagnosticf("install.not_found", "%s: entry %q not found", action, name), common.ExitObject)
 }
 
 func ambiguous(name string, paths []string) error {

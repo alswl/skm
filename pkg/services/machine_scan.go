@@ -156,7 +156,7 @@ func (s *Services) scanMachineTargets(id string, user bool, targets []installer.
 	}
 	result := make([]common.InstallationObservation, 0)
 	for _, diagnostic := range sourceDiagnostics {
-		result = append(result, common.InstallationObservation{Scope: scope, Directory: id, Path: diagnostic.Path, Skill: diagnostic.Skill, Status: "error", Error: diagnostic.Error})
+		result = append(result, common.InstallationObservation{Scope: scope, Directory: id, Path: diagnostic.Path, Skill: diagnostic.Skill, Status: "error", Error: diagnostic.Error, Diagnostic: diagnostic.Diagnostic})
 	}
 	for _, target := range targets {
 		entries, err := os.ReadDir(target.Path)

@@ -98,7 +98,7 @@ func (m *model) handleMachinePathInput(msg tea.KeyMsg) tea.Cmd {
 				var paths, diagnostics []string
 				for _, item := range report {
 					if item.Error != "" {
-						diagnostics = append(diagnostics, item.Path+": "+item.Error)
+						diagnostics = append(diagnostics, item.Path+": "+m.translation.ErrorText(item.Error, item.Diagnostic))
 					} else if !item.Registered {
 						paths = append(paths, item.Path)
 					}
@@ -137,7 +137,7 @@ func (m *model) acceptMachineDiscover(msg machineDiscoverMsg) {
 		return
 	}
 	if len(msg.diagnostics) != 0 {
-		m.machine.result = "Discovery diagnostics:\n" + strings.Join(msg.diagnostics, "\n")
+		m.machine.result = m.translation.Text("Discovery diagnostics:\n") + strings.Join(msg.diagnostics, "\n")
 	}
 	registered := map[string]bool{}
 	for _, dir := range m.machine.allDirectories {

@@ -780,43 +780,43 @@ func (m model) buildDetail() string {
 	if e.Origin != nil {
 		fmt.Fprintf(&sb, "%-10s %s\n", m.translation.Text("origin:"), e.Origin.Address)
 	} else {
-		fmt.Fprintf(&sb, "%-10s %s\n", m.translation.Text("origin:"), "none")
+		fmt.Fprintf(&sb, "%-10s %s\n", m.translation.Text("origin:"), m.translation.Text("none"))
 	}
 	if e.Error != nil {
-		fmt.Fprintf(&sb, "%-10s %s\n", m.translation.Text("error:"), *e.Error)
+		fmt.Fprintf(&sb, "%-10s %s\n", m.translation.Text("error:"), m.translation.ErrorText(*e.Error, e.Diagnostic))
 	}
 
 	sb.WriteString(rule + "\n")
 	if m.directoryTagsErr != nil {
-		sb.WriteString("Dirs: unavailable\n")
+		sb.WriteString(m.translation.Text("Dirs: unavailable\n"))
 	} else if tags := m.entryDirectoryTags(e); len(tags) > 0 {
 		sb.WriteString(components.StyleDim.Render(m.translation.Text("Dirs")) + "\n")
 		for _, tag := range tags {
 			sb.WriteString("  " + tag + "\n")
 		}
 	}
-	sb.WriteString(components.StyleDim.Render("install status") + "\n")
+	sb.WriteString(components.StyleDim.Render(m.translation.Text("install status")) + "\n")
 	if e.Status == common.StatusArchived {
-		sb.WriteString("  (archived; not installed)\n")
+		sb.WriteString(m.translation.Text("  (archived; not installed)\n"))
 	} else {
 		cells := m.installs.forEntry(e.Path)
 		if len(cells) == 0 {
-			sb.WriteString("  (no matching targets)\n")
+			sb.WriteString(m.translation.Text("  (no matching targets)\n"))
 		}
 		for _, c := range cells {
-			fmt.Fprintf(&sb, "  %-16s %s\n", c.name, c.state)
+			fmt.Fprintf(&sb, "  %-16s %s\n", c.name, m.translation.Text(string(c.state)))
 		}
 	}
 
 	sb.WriteString(rule + "\n")
-	sb.WriteString(components.StyleDim.Render("files") + "\n")
+	sb.WriteString(components.StyleDim.Render(m.translation.Text("files")) + "\n")
 	for _, f := range entryFiles(e.Path) {
 		sb.WriteString("  " + f + "\n")
 	}
 
 	sb.WriteString(rule + "\n")
-	sb.WriteString(components.StyleDim.Render("marker preview") + "\n")
-	sb.WriteString(previewMarker(e))
+	sb.WriteString(components.StyleDim.Render(m.translation.Text("marker preview")) + "\n")
+	sb.WriteString(m.previewMarker(e))
 
 	return sb.String()
 }
@@ -859,10 +859,10 @@ func entryFiles(root string) []string {
 // previewMarker shows the entry's marker file content in full; the detail
 // page's j/k pager (detailView) scrolls through it, so truncating here would
 // hide the tail of the file from view no matter how far the user scrolls.
-func previewMarker(e *common.Entry) string {
+func (m model) previewMarker(e *common.Entry) string {
 	data, err := os.ReadFile(e.MarkerPath())
 	if err != nil {
-		return components.StyleDim.Render("(unreadable)")
+		return components.StyleDim.Render(m.translation.Text("(unreadable)"))
 	}
 	return strings.TrimSuffix(string(data), "\n")
 }

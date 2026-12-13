@@ -14,13 +14,14 @@ import (
 
 // MachineTagExitPlan removes one directory from one skill and client declaration.
 type MachineTagExitPlan struct {
-	Install     common.Installation
-	Directory   string
-	Remaining   []string
-	Path        string
-	Coverage    []common.Installation
-	CoverageGap string
-	Digest      string
+	Install            common.Installation
+	Directory          string
+	Remaining          []string
+	Path               string
+	Coverage           []common.Installation
+	CoverageGap        string
+	CoverageDiagnostic error `json:"-"`
+	Digest             string
 }
 
 func (s *Services) PlanMachineTagExit(install common.Installation, directory, path string) (*MachineTagExitPlan, error) {
@@ -54,6 +55,7 @@ func (s *Services) planMachineTagExit(doc config.InstallationsDocument, install 
 		plan.Coverage = slices.DeleteFunc(coverage, func(item common.Installation) bool { return item == install })
 		if err != nil {
 			plan.CoverageGap = err.Error()
+			plan.CoverageDiagnostic = err
 		}
 	}
 	data, err := json.Marshal(plan)

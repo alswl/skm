@@ -11,8 +11,9 @@ import (
 
 // inconsistency and nameConflict are verify-report items (contract/cli-json.md).
 type inconsistency struct {
-	Name  string `json:"name"`
-	Issue string `json:"issue"`
+	Name       string `json:"name"`
+	Issue      string `json:"issue"`
+	Diagnostic error  `json:"-"`
 }
 
 type nameConflict struct {
@@ -56,7 +57,7 @@ var verifyCmd = &cobra.Command{
 				startupTranslation.Text("total=%d active=%d archived=%d errors=%d non_standard=%d consistent=%v name_conflicts=%d\n"),
 				rep.Total, rep.Active, rep.Archived, rep.Errors, rep.NonStandard, rep.Consistent, len(rep.NameConflicts))
 			for _, inc := range rep.Inconsistencies {
-				fmt.Fprintf(cmd.OutOrStdout(), "  ! %s: %s\n", inc.Name, startupTranslation.Text(inc.Issue))
+				fmt.Fprintf(cmd.OutOrStdout(), "  ! %s: %s\n", inc.Name, startupTranslation.ErrorText(inc.Issue, inc.Diagnostic))
 			}
 		}
 		if rep.Consistent || flagNoStrict {
@@ -91,10 +92,10 @@ func buildVerifyReport(svc *services.Services) *verifyReport {
 			rep.Archived++
 		case common.StatusError:
 			rep.Errors++
-			rep.Inconsistencies = append(rep.Inconsistencies, inconsistency{Name: e.Name, Issue: orEmpty(e.Error)})
+			rep.Inconsistencies = append(rep.Inconsistencies, inconsistency{Name: e.Name, Issue: orEmpty(e.Error), Diagnostic: e.Diagnostic})
 		case common.StatusNonStandard:
 			rep.NonStandard++
-			rep.Inconsistencies = append(rep.Inconsistencies, inconsistency{Name: e.Name, Issue: orEmpty(e.Error)})
+			rep.Inconsistencies = append(rep.Inconsistencies, inconsistency{Name: e.Name, Issue: orEmpty(e.Error), Diagnostic: e.Diagnostic})
 		}
 		// Archived entries cannot be installed (models.go), so they have no
 		// install state to probe; a same-named active entry owns the target
@@ -109,9 +110,9 @@ func buildVerifyReport(svc *services.Services) *verifyReport {
 		// Dangling installs are inconsistencies too (UC-13).
 		for _, t := range svc.Installer.Targets(e) {
 			if svc.Installer.State(e, t) == common.InstallDangling {
+				diagnostic := common.Diagnosticf("catalog.dangling", "dangling install in target %s", t.Name)
 				rep.Inconsistencies = append(rep.Inconsistencies, inconsistency{
-					Name:  e.Name,
-					Issue: fmt.Sprintf("dangling install in target %s", t.Name),
+					Name: e.Name, Issue: diagnostic.Error(), Diagnostic: diagnostic,
 				})
 			}
 		}

@@ -5,7 +5,6 @@ package dal
 import (
 	"crypto/rand"
 	"encoding/hex"
-	"fmt"
 	"path/filepath"
 	"strings"
 
@@ -15,7 +14,7 @@ import (
 
 func machineOpenParent(root, relative string) (int, string, error) {
 	if !filepath.IsAbs(root) || !filepath.IsLocal(relative) || relative == "." || filepath.Clean(relative) != relative {
-		return -1, "", fmt.Errorf("invalid machine link path")
+		return -1, "", common.Diagnosticf("dal.link_invalid", "invalid machine link path")
 	}
 	parts := strings.Split(relative, string(filepath.Separator))
 	fd, err := unix.Open(root, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_CLOEXEC|unix.O_NOFOLLOW, 0)
@@ -39,7 +38,7 @@ func machineLinkIdentityAt(fd int, name string) (MachineLinkIdentity, error) {
 		return MachineLinkIdentity{}, err
 	}
 	if stat.Mode&unix.S_IFMT != unix.S_IFLNK {
-		return MachineLinkIdentity{}, fmt.Errorf("selected object is not a symbolic link")
+		return MachineLinkIdentity{}, common.Diagnosticf("dal.link_not_symlink", "selected object is not a symbolic link")
 	}
 	for size := 256; size <= 65536; size *= 2 {
 		buf := make([]byte, size)
@@ -51,7 +50,7 @@ func machineLinkIdentityAt(fd int, name string) (MachineLinkIdentity, error) {
 			return MachineLinkIdentity{Device: uint64(stat.Dev), Inode: stat.Ino, Target: string(buf[:n])}, nil
 		}
 	}
-	return MachineLinkIdentity{}, fmt.Errorf("symbolic link target too long")
+	return MachineLinkIdentity{}, common.Diagnosticf("dal.link_long", "symbolic link target too long")
 }
 
 // InspectMachineLink snapshots a link without following parent symlinks.
@@ -62,7 +61,7 @@ func InspectMachineLink(root, relative string) (MachineLinkIdentity, error) {
 	}
 	defer func() { _ = unix.Close(fd) }()
 	if err := machineCheckExclusiveRename(fd); err != nil {
-		return MachineLinkIdentity{}, fmt.Errorf("%w: %w", common.ErrMachineRenameUnavailable, err)
+		return MachineLinkIdentity{}, common.Diagnosticf("dal.link_capability", "%w: %w", common.ErrMachineRenameUnavailable, err)
 	}
 	return machineLinkIdentityAt(fd, name)
 }
@@ -100,7 +99,7 @@ func removeMachineLinkWithRename(root, relative string, expected MachineLinkIden
 	defer func() { _ = unix.Close(privateFD) }()
 	if err := rename(parent, name, privateFD, "object"); err != nil {
 		_ = unix.Unlinkat(parent, private, unix.AT_REMOVEDIR)
-		return fmt.Errorf("seize link: %w", err)
+		return common.Diagnosticf("dal.link_seize", "seize link: %w", err)
 	}
 	if afterSeize != nil {
 		afterSeize()
@@ -109,17 +108,17 @@ func removeMachineLinkWithRename(root, relative string, expected MachineLinkIden
 	if checkErr != nil || actual != expected {
 		if err := rename(privateFD, "object", parent, name); err != nil {
 			retained := filepath.Join(root, filepath.Dir(relative), private, "object")
-			return fmt.Errorf("selected object changed; recovery failed: %w; retained at %s", err, retained)
+			return common.Diagnosticf("dal.link_recovery", "selected object changed; recovery failed: %w; retained at %s", err, retained)
 		}
 		_ = unix.Unlinkat(parent, private, unix.AT_REMOVEDIR)
-		return fmt.Errorf("selected object changed; restored without removing it")
+		return common.Diagnosticf("dal.link_restored", "selected object changed; restored without removing it")
 	}
 	if err := unix.Unlinkat(privateFD, "object", 0); err != nil {
 		retained := filepath.Join(root, filepath.Dir(relative), private, "object")
-		return fmt.Errorf("remove seized link: %w; retained at %s", err, retained)
+		return common.Diagnosticf("dal.link_seized_remove", "remove seized link: %w; retained at %s", err, retained)
 	}
 	if err := unix.Unlinkat(parent, private, unix.AT_REMOVEDIR); err != nil {
-		return fmt.Errorf("remove private directory: %w", err)
+		return common.Diagnosticf("dal.link_private_remove", "remove private directory: %w", err)
 	}
 	return nil
 }

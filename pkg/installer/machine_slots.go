@@ -1,7 +1,6 @@
 package installer
 
 import (
-	"fmt"
 	"os"
 	"path/filepath"
 
@@ -39,16 +38,17 @@ type MachineSource struct {
 
 // MachineSourceDiagnostic identifies a source that could not be matched safely.
 type MachineSourceDiagnostic struct {
-	Path  string
-	Skill string
-	Error string
+	Path       string
+	Skill      string
+	Error      string
+	Diagnostic error
 }
 
 // MachineSourceIndex canonicalizes paths and suppresses ambiguous identities.
 func MachineSourceIndex(sources []MachineSource) (map[string]string, error) {
 	index, diagnostics := InspectMachineSources(sources)
 	if len(diagnostics) != 0 {
-		return nil, fmt.Errorf("%s", diagnostics[0].Error)
+		return nil, diagnostics[0].Diagnostic
 	}
 	return index, nil
 }
@@ -61,12 +61,14 @@ func InspectMachineSources(sources []MachineSource) (map[string]string, []Machin
 	for _, source := range sources {
 		path, err := filepath.EvalSymlinks(source.Path)
 		if err != nil {
-			diagnostics = append(diagnostics, MachineSourceDiagnostic{Path: source.Path, Skill: source.Skill, Error: fmt.Sprintf("inspect skill %q: %s", source.Skill, err)})
+			detail := common.Diagnosticf("machine.source_inspect", "inspect skill %q: %s", source.Skill, err)
+			diagnostics = append(diagnostics, MachineSourceDiagnostic{Path: source.Path, Skill: source.Skill, Error: detail.Error(), Diagnostic: detail})
 			continue
 		}
 		if old, ok := index[path]; ok && old != source.Skill {
 			ambiguous[path] = true
-			diagnostics = append(diagnostics, MachineSourceDiagnostic{Path: path, Error: fmt.Sprintf("multiple skills identify source %q", path)})
+			detail := common.Diagnosticf("machine.source_overlap", "multiple skills identify source %q", path)
+			diagnostics = append(diagnostics, MachineSourceDiagnostic{Path: path, Error: detail.Error(), Diagnostic: detail})
 		}
 		index[path] = source.Skill
 	}

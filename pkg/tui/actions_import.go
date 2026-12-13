@@ -95,9 +95,13 @@ func (m *model) openProviderPicker(addr string) {
 	items := []pages.PickerItem{{Label: m.translation.Text("auto (local first, else match by order)"), Value: ""}}
 	cursor := 0
 	for _, p := range m.svc.Registry.Providers() {
-		label := p.ID() + " — " + m.translation.Text(p.Label())
+		name := p.Label()
+		if _, external := p.(*services.PluginProvider); !external {
+			name = m.translation.Text(name)
+		}
+		label := p.ID() + " — " + name
 		if p.ID() == detected {
-			label += "  · detected from the address"
+			label += m.translation.Text("  · detected from the address")
 			cursor = len(items)
 		}
 		items = append(items, pages.PickerItem{Label: label, Value: p.ID()})
@@ -144,7 +148,7 @@ func (m *model) openKindPicker(addr, provider string) {
 	if kind := inferKind(addr); kind != "auto" {
 		for i, it := range items {
 			if it.Value == kind {
-				items[i].Label += "  · detected from the address"
+				items[i].Label += m.translation.Text("  · detected from the address")
 				cursor = i
 			}
 		}

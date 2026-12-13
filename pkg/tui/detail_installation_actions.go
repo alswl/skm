@@ -9,9 +9,9 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 )
 
-func installationLocation(item common.InstallationObservation) string {
+func (m model) installationLocation(item common.InstallationObservation) string {
 	if item.Directory == "" {
-		return "User / " + item.Target
+		return m.translation.Text("User / ") + item.Target
 	}
 	return item.Directory + " / " + item.Target
 }
@@ -26,7 +26,7 @@ func (m *model) openDetailInstallations() {
 		return
 	}
 	if m.detailMachineError != nil {
-		m.setStatus(m.detailMachineError.Error())
+		m.setStatus(m.translation.Error(m.detailMachineError))
 		return
 	}
 	entry := m.filtered[m.cursor]
@@ -46,7 +46,7 @@ func (m *model) openDetailInstallations() {
 	items := make([]pages.PickerItem, 0, len(positions))
 	for i, item := range positions {
 		if item.Target != "" {
-			items = append(items, pages.PickerItem{Label: installationLocation(item) + " · " + item.Status, Value: strconv.Itoa(i)})
+			items = append(items, pages.PickerItem{Label: m.installationLocation(item) + " · " + m.translation.Text(item.Status), Value: strconv.Itoa(i)})
 		}
 	}
 	if len(items) == 0 {

@@ -18,12 +18,30 @@ type Logger struct {
 // NewLogger builds a stderr-backed structured logger. When timingEnabled is
 // set, Timing lines are written to stderr and never to stdout.
 func NewLogger(timingEnabled bool) *Logger {
+	return NewPresentationLogger(timingEnabled, nil, nil)
+}
+
+// NewPresentationLogger optionally renders human-facing stderr diagnostics.
+// Structured attribute names, levels, and timing records keep their contract.
+func NewPresentationLogger(timingEnabled bool, text func(string) string, diagnostic func(error) string) *Logger {
+	var options *slog.HandlerOptions
+	if text != nil && diagnostic != nil {
+		options = &slog.HandlerOptions{ReplaceAttr: func(groups []string, attr slog.Attr) slog.Attr {
+			if len(groups) == 0 && attr.Key == slog.MessageKey {
+				return slog.String(attr.Key, text(attr.Value.String()))
+			}
+			if err, ok := attr.Value.Any().(error); ok {
+				return slog.String(attr.Key, diagnostic(err))
+			}
+			return attr
+		}}
+	}
 	tw := io.Discard
 	if timingEnabled {
 		tw = os.Stderr
 	}
 	return &Logger{
-		Logger: slog.New(slog.NewTextHandler(os.Stderr, nil)),
+		Logger: slog.New(slog.NewTextHandler(os.Stderr, options)),
 		timing: tw,
 	}
 }

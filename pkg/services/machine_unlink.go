@@ -6,7 +6,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"os"
 	"path/filepath"
 
@@ -17,10 +16,10 @@ import (
 )
 
 // ErrMachineUnlinkCovered means a declaration still protects the selected link.
-var ErrMachineUnlinkCovered = errors.New("selected link remains covered by a declaration")
+var ErrMachineUnlinkCovered = common.Diagnosticf("unlink.covered", "selected link remains covered by a declaration")
 
 // ErrMachineUnlinkCoverageUnknown means declaration coverage cannot be established.
-var ErrMachineUnlinkCoverageUnknown = errors.New("cannot establish declaration coverage")
+var ErrMachineUnlinkCoverageUnknown = common.Diagnosticf("unlink.unknown", "cannot establish declaration coverage")
 
 // MachineUnlinkPlan identifies a current link chosen for removal.
 type MachineUnlinkPlan struct {
@@ -104,11 +103,11 @@ func (s *Services) PlanMachineUnlink(directory, target, path string) (*MachineUn
 func (s *Services) MachineLocationCoverage(path string) ([]common.Installation, error) {
 	doc, err := config.LoadInstallations(filepath.Join(s.Cfg.Root, config.InstallationsFile))
 	if err != nil {
-		return nil, fmt.Errorf("%w: %w", ErrMachineUnlinkCoverageUnknown, err)
+		return nil, common.Diagnosticf("unlink.coverage_error", "%w: %w", ErrMachineUnlinkCoverageUnknown, err)
 	}
 	directories, err := s.ListDirectories()
 	if err != nil {
-		return nil, fmt.Errorf("%w: %w", ErrMachineUnlinkCoverageUnknown, err)
+		return nil, common.Diagnosticf("unlink.coverage_error", "%w: %w", ErrMachineUnlinkCoverageUnknown, err)
 	}
 	name := filepath.Base(path)
 	var matches []common.Installation
@@ -119,13 +118,13 @@ func (s *Services) MachineLocationCoverage(path string) ([]common.Installation, 
 		}
 		entry, err := s.ResolveEntry(declaration.Skill)
 		if err != nil || entry == nil || entry.Name != name {
-			gaps = errors.Join(gaps, fmt.Errorf("%w for %q", ErrMachineUnlinkCoverageUnknown, declaration.Skill))
+			gaps = errors.Join(gaps, common.Diagnosticf("unlink.coverage_skill", "%w for %q", ErrMachineUnlinkCoverageUnknown, declaration.Skill))
 			continue
 		}
 		if declaration.Scope.Kind == "user" {
 			_, target, err := s.machineUserRoot(declaration.Target)
 			if err != nil {
-				gaps = errors.Join(gaps, fmt.Errorf("%w for target %q: %w", ErrMachineUnlinkCoverageUnknown, declaration.Target, err))
+				gaps = errors.Join(gaps, common.Diagnosticf("unlink.coverage_target", "%w for target %q: %w", ErrMachineUnlinkCoverageUnknown, declaration.Target, err))
 			} else if filepath.Join(target, name) == path {
 				matches = append(matches, declaration)
 			}
@@ -143,18 +142,18 @@ func (s *Services) MachineLocationCoverage(path string) ([]common.Installation, 
 				continue
 			}
 			if directory.Path == "" {
-				gaps = errors.Join(gaps, fmt.Errorf("%w for directory %q: missing path", ErrMachineUnlinkCoverageUnknown, directory.ID))
+				gaps = errors.Join(gaps, common.Diagnosticf("unlink.coverage_missing_path", "%w for directory %q: missing path", ErrMachineUnlinkCoverageUnknown, directory.ID))
 				continue
 			}
 			info, err := os.Stat(directory.Path)
 			if err != nil || !info.IsDir() {
-				gaps = errors.Join(gaps, fmt.Errorf("%w for directory %q", ErrMachineUnlinkCoverageUnknown, directory.ID))
+				gaps = errors.Join(gaps, common.Diagnosticf("unlink.coverage_directory", "%w for directory %q", ErrMachineUnlinkCoverageUnknown, directory.ID))
 				continue
 			}
 			candidate := filepath.Join(directory.Path, subdir, "skills", name)
 			parent, err := filepath.EvalSymlinks(filepath.Dir(candidate))
 			if err != nil && !os.IsNotExist(err) {
-				gaps = errors.Join(gaps, fmt.Errorf("%w for directory %q: %w", ErrMachineUnlinkCoverageUnknown, directory.ID, err))
+				gaps = errors.Join(gaps, common.Diagnosticf("unlink.coverage_directory_error", "%w for directory %q: %w", ErrMachineUnlinkCoverageUnknown, directory.ID, err))
 				continue
 			}
 			if err == nil {
@@ -177,11 +176,11 @@ func (s *Services) checkMachineUnlinkCoverage(path string) error {
 	declaration := matches[0]
 	switch declaration.Scope.Kind {
 	case "user":
-		return fmt.Errorf("%w: %s on user target %q", ErrMachineUnlinkCovered, declaration.Skill, declaration.Target)
+		return common.Diagnosticf("unlink.covered_user", "%w: %s on user target %q", ErrMachineUnlinkCovered, declaration.Skill, declaration.Target)
 	case "tag":
 		directories, listErr := s.ListDirectories()
 		if listErr != nil {
-			return fmt.Errorf("%w: tag %q, %s on %s", ErrMachineUnlinkCovered, declaration.Scope.Name, declaration.Skill, declaration.Target)
+			return common.Diagnosticf("unlink.covered_tag", "%w: tag %q, %s on %s", ErrMachineUnlinkCovered, declaration.Scope.Name, declaration.Skill, declaration.Target)
 		}
 		count := 0
 		for _, dir := range directories {
@@ -189,9 +188,9 @@ func (s *Services) checkMachineUnlinkCoverage(path string) error {
 				count++
 			}
 		}
-		return fmt.Errorf("%w: tag %q (%d matching directories), %s on %s", ErrMachineUnlinkCovered, declaration.Scope.Name, count, declaration.Skill, declaration.Target)
+		return common.Diagnosticf("unlink.covered_tag_count", "%w: tag %q (%d matching directories), %s on %s", ErrMachineUnlinkCovered, declaration.Scope.Name, count, declaration.Skill, declaration.Target)
 	default:
-		return fmt.Errorf("%w: %s on %s in directory %q", ErrMachineUnlinkCovered, declaration.Skill, declaration.Target, declaration.Scope.Name)
+		return common.Diagnosticf("unlink.covered_directory", "%w: %s on %s in directory %q", ErrMachineUnlinkCovered, declaration.Skill, declaration.Target, declaration.Scope.Name)
 	}
 }
 

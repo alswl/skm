@@ -3,7 +3,6 @@ package services
 import (
 	"context"
 	"errors"
-	"fmt"
 	"time"
 
 	"github.com/alswl/skm/skm/pkg/common"
@@ -29,9 +28,12 @@ var targetPluginTimeout = 15 * time.Second
 // TargetPluginError is a diagnosable error from a Target plugin operation: a
 // stable code plus a human message.
 type TargetPluginError struct {
-	Code    string `json:"code"`
-	Message string `json:"message"`
+	Code       string `json:"code"`
+	Message    string `json:"message"`
+	Diagnostic error  `json:"-"`
 }
+
+func (e *TargetPluginError) DiagnosticDetail() error { return e.Diagnostic }
 
 func (e *TargetPluginError) Error() string { return e.Message }
 
@@ -118,7 +120,8 @@ func NewTargetPlugin(path string) (*TargetPlugin, error) {
 	})
 	switch {
 	case errors.Is(err, plugins.ErrEmptyID):
-		return nil, &TargetPluginError{Code: CodeTargetEmptyID, Message: fmt.Sprintf("target plugin %s: returned an empty id", path)}
+		detail := common.Diagnosticf("plugin.target_empty_id", "target plugin %s: returned an empty id", path)
+		return nil, &TargetPluginError{Code: CodeTargetEmptyID, Message: detail.Error(), Diagnostic: detail}
 	case err != nil:
 		return nil, common.Diagnosticf("plugin.target", "target plugin %s: %w", path, err)
 	}
@@ -159,7 +162,7 @@ func (p *TargetPlugin) Install(entry *common.Entry, target common.InstallTarget,
 		return false, err
 	}
 	if resp.Error != nil {
-		return false, &TargetPluginError{Code: resp.Error.Code, Message: fmt.Sprintf("target plugin %s: %s", p.ID(), resp.Error.Message)}
+		return false, p.responseError(resp.Error.Code, resp.Error.Message)
 	}
 	return resp.Result != nil && *resp.Result, nil
 }
@@ -176,7 +179,7 @@ func (p *TargetPlugin) Uninstall(entry *common.Entry, target common.InstallTarge
 		return false, err
 	}
 	if resp.Error != nil {
-		return false, &TargetPluginError{Code: resp.Error.Code, Message: fmt.Sprintf("target plugin %s: %s", p.ID(), resp.Error.Message)}
+		return false, p.responseError(resp.Error.Code, resp.Error.Message)
 	}
 	return resp.Result != nil && *resp.Result, nil
 }
@@ -187,9 +190,9 @@ func (p *TargetPlugin) Uninstall(entry *common.Entry, target common.InstallTarge
 // plugin gets a clear error instead of an opaque protocol failure.
 func (p *TargetPlugin) RemoveForeign(entry *common.Entry, target common.InstallTarget) (bool, error) {
 	if p.ProtocolVersion() < removeForeignProtocolVersion {
-		return false, &TargetPluginError{Code: CodeTargetProtocolError, Message: fmt.Sprintf(
-			"target plugin %s is on protocol v%d; remove_foreign (conflict cleanup) needs v%d — update the plugin",
-			p.ID(), p.ProtocolVersion(), removeForeignProtocolVersion)}
+		detail := common.Diagnosticf("plugin.target_protocol", "target plugin %s is on protocol v%d; remove_foreign (conflict cleanup) needs v%d — update the plugin",
+			p.ID(), p.ProtocolVersion(), removeForeignProtocolVersion)
+		return false, &TargetPluginError{Code: CodeTargetProtocolError, Message: detail.Error(), Diagnostic: detail}
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), targetPluginTimeout)
 	defer cancel()
@@ -201,7 +204,7 @@ func (p *TargetPlugin) RemoveForeign(entry *common.Entry, target common.InstallT
 		return false, err
 	}
 	if resp.Error != nil {
-		return false, &TargetPluginError{Code: resp.Error.Code, Message: fmt.Sprintf("target plugin %s: %s", p.ID(), resp.Error.Message)}
+		return false, p.responseError(resp.Error.Code, resp.Error.Message)
 	}
 	return resp.Result != nil && *resp.Result, nil
 }
@@ -218,7 +221,7 @@ func (p *TargetPlugin) State(entry *common.Entry, target common.InstallTarget) (
 		return common.InstallAbsent, err
 	}
 	if resp.Error != nil {
-		return common.InstallAbsent, &TargetPluginError{Code: resp.Error.Code, Message: fmt.Sprintf("target plugin %s: %s", p.ID(), resp.Error.Message)}
+		return common.InstallAbsent, p.responseError(resp.Error.Code, resp.Error.Message)
 	}
 	switch common.InstallState(resp.State) {
 	case common.InstallInstalled, common.InstallConflict, common.InstallDangling, common.InstallAbsent:
@@ -237,7 +240,7 @@ func (p *TargetPlugin) Diff(ctx context.Context, entry *common.Entry, target com
 		return "", err
 	}
 	if resp.Error != nil {
-		return "", &TargetPluginError{Code: resp.Error.Code, Message: fmt.Sprintf("target plugin %s: %s", p.ID(), resp.Error.Message)}
+		return "", p.responseError(resp.Error.Code, resp.Error.Message)
 	}
 	return resp.Diff, nil
 }
@@ -251,7 +254,7 @@ func (p *TargetPlugin) Inspect(ctx context.Context, target common.InstallTarget)
 		return nil, err
 	}
 	if resp.Error != nil {
-		return nil, &TargetPluginError{Code: resp.Error.Code, Message: fmt.Sprintf("target plugin %s: %s", p.ID(), resp.Error.Message)}
+		return nil, p.responseError(resp.Error.Code, resp.Error.Message)
 	}
 	for i := range resp.Dangling {
 		resp.Dangling[i].TargetName = target.Name
@@ -268,9 +271,14 @@ func (p *TargetPlugin) RepairDangling(ctx context.Context, item installer.Dangli
 		return err
 	}
 	if resp.Error != nil {
-		return &TargetPluginError{Code: resp.Error.Code, Message: fmt.Sprintf("target plugin %s: %s", p.ID(), resp.Error.Message)}
+		return p.responseError(resp.Error.Code, resp.Error.Message)
 	}
 	return nil
+}
+
+func (p *TargetPlugin) responseError(code, message string) *TargetPluginError {
+	detail := common.Diagnosticf("plugin.target_response", "target plugin %s: %s", p.ID(), message)
+	return &TargetPluginError{Code: code, Message: detail.Error(), Diagnostic: detail}
 }
 
 func (p *TargetPlugin) call(ctx context.Context, req targetPluginRequest) (*targetPluginResponse, error) {
@@ -278,7 +286,7 @@ func (p *TargetPlugin) call(ctx context.Context, req targetPluginRequest) (*targ
 	if err := p.Call(ctx, req, &resp); err != nil {
 		var ce *plugins.CallError
 		if errors.As(err, &ce) {
-			return nil, &TargetPluginError{Code: ce.Code(), Message: ce.Message}
+			return nil, &TargetPluginError{Code: ce.Code(), Message: ce.Message, Diagnostic: ce}
 		}
 		return nil, err
 	}

@@ -50,7 +50,7 @@ func (m *model) adoptExternal(sel []pages.PickerItem) {
 	}
 	for _, path := range pickerValues(sel) {
 		path := path
-		m.submitJob("adopt "+filepath.Base(path), func(ctx context.Context) (any, error) {
+		m.submitJob(m.translation.Text("adopt ")+filepath.Base(path), func(ctx context.Context) (any, error) {
 			res, err := m.svc.AdoptExternal(ctx, path, false)
 			if err != nil {
 				return nil, err
@@ -92,7 +92,7 @@ func (m *model) providerLoadFailureSummary() string {
 	var failures []string
 	for _, p := range m.svc.ProviderList().Providers {
 		if !p.Loaded {
-			failures = append(failures, fmt.Sprintf("%s (%s): %s", p.ID, p.Path, p.Error.Message))
+			failures = append(failures, fmt.Sprintf("%s (%s): %s", p.ID, p.Path, m.translation.Error(p.Error)))
 		}
 	}
 	if len(failures) == 0 {

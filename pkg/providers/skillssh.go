@@ -1,7 +1,6 @@
 package providers
 
 import (
-	"errors"
 	"fmt"
 	"io/fs"
 	"path/filepath"
@@ -73,7 +72,7 @@ func parseSkillsShShortcut(address string) (*skillsShShortcut, error) {
 		}
 	}
 	if len(names) > 1 {
-		return nil, fmt.Errorf("npx skills add names several skills (%s); skm imports one at a time — pass a single --skill",
+		return nil, diagnosticf("provider.skillssh_multiple_names", "npx skills add names several skills (%s); skm imports one at a time — pass a single --skill",
 			strings.Join(names, ", "))
 	}
 	repoURL, err := skillsShRepoURL(fields[3])
@@ -108,7 +107,7 @@ func skillsShRepoURL(source string) (string, error) {
 	if isGitURL(source) {
 		return strings.TrimSuffix(source, ".git") + ".git", nil
 	}
-	return "", fmt.Errorf("npx skills add source %q is neither owner/repo shorthand nor a git URL", source)
+	return "", diagnosticf("provider.skillssh_source", "npx skills add source %q is neither owner/repo shorthand nor a git URL", source)
 }
 
 // findSkillDirectory walks a cloned repo for a directory named exactly name
@@ -128,11 +127,11 @@ func findSkillDirectory(root, name string) (string, error) {
 	}
 	switch len(named) {
 	case 0:
-		return "", fmt.Errorf("no skill or command directory named %q found in this repository", name)
+		return "", diagnosticf("provider.skillssh_missing", "no skill or command directory named %q found in this repository", name)
 	case 1:
 		return named[0], nil
 	default:
-		return "", fmt.Errorf("%q matches multiple directories (%s); use the exact skills.sh://owner/repo/path form instead",
+		return "", diagnosticf("provider.skillssh_ambiguous", "%q matches multiple directories (%s); use the exact skills.sh://owner/repo/path form instead",
 			name, relDirectoryList(root, named))
 	}
 }
@@ -148,11 +147,11 @@ func findSoleSkillDirectory(root string) (string, error) {
 	}
 	switch len(matches) {
 	case 0:
-		return "", errors.New("no skill or command directory found in this repository")
+		return "", diagnosticf("provider.skillssh_empty", "no skill or command directory found in this repository")
 	case 1:
 		return matches[0], nil
 	default:
-		return "", fmt.Errorf("this repository ships several skills (%s); pass --skill <name> to pick one",
+		return "", diagnosticf("provider.skillssh_multiple_skills", "this repository ships several skills (%s); pass --skill <name> to pick one",
 			relDirectoryList(root, matches))
 	}
 }
@@ -177,7 +176,7 @@ func skillMarkerDirectories(root string) ([]string, error) {
 		return nil
 	})
 	if err != nil {
-		return nil, fmt.Errorf("search for skills in %q: %w", root, err)
+		return nil, diagnosticf("provider.skillssh_search", "search for skills in %q: %w", root, err)
 	}
 	return matches, nil
 }

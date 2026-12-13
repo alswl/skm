@@ -27,7 +27,7 @@ func newMachineDirectoryCommand() *cobra.Command {
 			}
 			for _, item := range items {
 				if item.Error != "" {
-					fmt.Fprintf(cmd.OutOrStdout(), startupTranslation.Text("%s\terror: %s\n"), item.Path, item.Error)
+					fmt.Fprintf(cmd.OutOrStdout(), startupTranslation.Text("%s\terror: %s\n"), item.Path, startupTranslation.ErrorText(item.Error, item.Diagnostic))
 				} else if item.Registered {
 					fmt.Fprintf(cmd.OutOrStdout(), startupTranslation.Text("%s\tregistered: %s\n"), item.Path, item.Directory)
 				} else {

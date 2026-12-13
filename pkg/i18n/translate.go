@@ -71,12 +71,31 @@ func (t Translator) Error(err error) string {
 	if !t.Chinese() {
 		return err.Error()
 	}
-	var diagnostic *common.Diagnostic
+	var carrier interface {
+		error
+		DiagnosticDetail() error
+	}
+	if errors.As(err, &carrier) && err.Error() == carrier.Error() {
+		if detail := carrier.DiagnosticDetail(); detail != nil {
+			return t.Error(detail)
+		}
+		return err.Error()
+	}
+	var diagnostic interface {
+		error
+		Message() (string, []any)
+	}
 	if errors.As(err, &diagnostic) && err.Error() == diagnostic.Error() {
 		key, args := diagnostic.Message()
 		if diagnosticMessages[key] != "" {
 			translation := t.printer.Sprintf(message.Key("diagnostic."+key, err.Error()))
 			for i, arg := range args {
+				if i == 0 && strings.HasPrefix(key, "plugin.call_") {
+					if label, ok := arg.(string); ok {
+						args[i] = t.Text(label)
+						continue
+					}
+				}
 				switch value := arg.(type) {
 				case error:
 					args[i] = t.Error(value)
@@ -87,6 +106,18 @@ func (t Translator) Error(err error) string {
 				}
 			}
 			return fmt.Sprintf(translation, args...)
+		}
+	}
+	// Joined coverage failures keep their line order in the machine report.
+	// Render their members separately when this is a newline-joined error.
+	if joined, ok := err.(interface{ Unwrap() []error }); ok {
+		var original, translated []string
+		for _, child := range joined.Unwrap() {
+			original = append(original, child.Error())
+			translated = append(translated, t.Error(child))
+		}
+		if strings.Join(original, "\n") == err.Error() {
+			return strings.Join(translated, "\n")
 		}
 	}
 	return t.Text(err.Error())

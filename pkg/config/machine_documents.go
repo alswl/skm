@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
-	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -46,14 +45,14 @@ func readMachineYAML(path string, out any) (bool, error) {
 	dec := yaml.NewDecoder(bytes.NewReader(data))
 	dec.KnownFields(true)
 	if err := dec.Decode(out); err != nil {
-		return false, fmt.Errorf("read %s: %w", path, err)
+		return false, common.Diagnosticf("config.manifest_read", "read %s: %w", path, err)
 	}
 	var extra any
 	if err := dec.Decode(&extra); err != io.EOF {
 		if err == nil {
-			err = fmt.Errorf("multiple YAML documents")
+			err = common.Diagnosticf("config.manifest_multiple", "multiple YAML documents")
 		}
-		return false, fmt.Errorf("read %s: %w", path, err)
+		return false, common.Diagnosticf("config.manifest_read", "read %s: %w", path, err)
 	}
 	return true, nil
 }
@@ -70,17 +69,17 @@ func LoadInstallations(path string) (InstallationsDocument, error) {
 		return doc, nil
 	}
 	if doc.Version != machineVersion {
-		return doc, fmt.Errorf("unsupported installations version %d", doc.Version)
+		return doc, common.Diagnosticf("config.install_version", "unsupported installations version %d", doc.Version)
 	}
 	for id, directory := range doc.Directories {
 		if !machineName.MatchString(id) {
-			return doc, fmt.Errorf("invalid directory ID %q", id)
+			return doc, common.Diagnosticf("directory.id_invalid", "invalid directory ID %q", id)
 		}
 		tags := make([]string, 0, len(directory.Tags))
 		seen := make(map[string]bool)
 		for _, tag := range directory.Tags {
 			if !machineName.MatchString(tag) {
-				return doc, fmt.Errorf("invalid tag %q", tag)
+				return doc, common.Diagnosticf("directory.tag_invalid", "invalid tag %q", tag)
 			}
 			if !seen[tag] {
 				seen[tag] = true
@@ -96,32 +95,32 @@ func LoadInstallations(path string) (InstallationsDocument, error) {
 		clean := filepath.Clean(install.Skill)
 		if install.Skill == "" || filepath.IsAbs(install.Skill) || clean != install.Skill ||
 			clean == "." || clean == ".." || strings.HasPrefix(clean, ".."+string(filepath.Separator)) {
-			return doc, fmt.Errorf("invalid skill path %q", install.Skill)
+			return doc, common.Diagnosticf("config.skill_path", "invalid skill path %q", install.Skill)
 		}
 		if install.Target == "" {
-			return doc, fmt.Errorf("missing target for %q", install.Skill)
+			return doc, common.Diagnosticf("config.missing_target", "missing target for %q", install.Skill)
 		}
 		switch install.Scope.Kind {
 		case "user":
 			if install.Scope.Name != "" {
-				return doc, fmt.Errorf("user scope must not have a name")
+				return doc, common.Diagnosticf("config.user_scope_name", "user scope must not have a name")
 			}
 		case "directory":
 			if install.Target != "codex" && install.Target != "claude" {
-				return doc, fmt.Errorf("unsupported directory target %q", install.Target)
+				return doc, common.Diagnosticf("machine.target.unsupported", "unsupported directory target %q", install.Target)
 			}
 			if _, ok := doc.Directories[install.Scope.Name]; !ok {
-				return doc, fmt.Errorf("unknown directory %q", install.Scope.Name)
+				return doc, common.Diagnosticf("machine.directory.unknown", "unknown directory %q", install.Scope.Name)
 			}
 		case "tag":
 			if install.Target != "codex" && install.Target != "claude" {
-				return doc, fmt.Errorf("unsupported directory target %q", install.Target)
+				return doc, common.Diagnosticf("machine.target.unsupported", "unsupported directory target %q", install.Target)
 			}
 			if !machineName.MatchString(install.Scope.Name) {
-				return doc, fmt.Errorf("invalid tag %q", install.Scope.Name)
+				return doc, common.Diagnosticf("directory.tag_invalid", "invalid tag %q", install.Scope.Name)
 			}
 		default:
-			return doc, fmt.Errorf("invalid scope %q", install.Scope.Kind)
+			return doc, common.Diagnosticf("config.scope_invalid", "invalid scope %q", install.Scope.Kind)
 		}
 		if !seenInstalls[install] {
 			seenInstalls[install] = true
@@ -144,28 +143,28 @@ func LoadDirectoryPaths(path string, doc InstallationsDocument) (DirectoryPaths,
 		return paths, nil
 	}
 	if paths.Version != machineVersion {
-		return paths, fmt.Errorf("unsupported directory paths version %d", paths.Version)
+		return paths, common.Diagnosticf("config.directory_version", "unsupported directory paths version %d", paths.Version)
 	}
 	seen := make(map[string]string)
 	for id, local := range paths.Paths {
 		if _, ok := doc.Directories[id]; !ok {
-			return paths, fmt.Errorf("unknown directory %q", id)
+			return paths, common.Diagnosticf("machine.directory.unknown", "unknown directory %q", id)
 		}
 		if !filepath.IsAbs(local) || filepath.Clean(local) != local {
-			return paths, fmt.Errorf("invalid local path %q", local)
+			return paths, common.Diagnosticf("config.path_invalid", "invalid local path %q", local)
 		}
 		physical, err := filepath.EvalSymlinks(local)
 		if err != nil {
 			if !os.IsNotExist(err) {
-				return paths, fmt.Errorf("inspect %q: %w", local, err)
+				return paths, common.Diagnosticf("config.inspect_path", "inspect %q: %w", local, err)
 			}
 			physical, err = machineCanonicalMissing(local)
 			if err != nil {
-				return paths, fmt.Errorf("inspect %q: %w", local, err)
+				return paths, common.Diagnosticf("config.inspect_path", "inspect %q: %w", local, err)
 			}
 		}
 		if previous, ok := seen[physical]; ok {
-			return paths, fmt.Errorf("directories %q and %q share path %q", previous, id, physical)
+			return paths, common.Diagnosticf("config.dir_same_path", "directories %q and %q share path %q", previous, id, physical)
 		}
 		seen[physical] = id
 		paths.Paths[id] = physical
@@ -241,7 +240,7 @@ func WriteYAMLAtomic(path string, value any, mode os.FileMode) error {
 		return err
 	}
 	if err := os.Rename(tmp, path); err != nil {
-		return fmt.Errorf("replace %s: %w", path, err)
+		return common.Diagnosticf("config.replace", "replace %s: %w", path, err)
 	}
 	return nil
 }

@@ -31,7 +31,7 @@ var providerValidateCmd = &cobra.Command{
 				if r.OK {
 					fmt.Fprintf(cmd.OutOrStdout(), startupTranslation.Text("%-14s ok\n"), r.ID)
 				} else {
-					fmt.Fprintf(cmd.OutOrStdout(), startupTranslation.Text("%-14s FAILED: %s\n"), orDashStr(r.ID), r.Error.Message)
+					fmt.Fprintf(cmd.OutOrStdout(), startupTranslation.Text("%-14s FAILED: %s\n"), orDashStr(r.ID), startupTranslation.Error(r.Error))
 				}
 			}
 		}

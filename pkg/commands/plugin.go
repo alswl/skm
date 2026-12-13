@@ -46,7 +46,7 @@ printed.`,
 			fmt.Fprintf(cmd.OutOrStdout(), startupTranslation.Text("registered target %s -> %s\n"), info.Target.Name, info.Target.Path)
 		}
 		if info.Hint != "" {
-			fmt.Fprintf(cmd.OutOrStdout(), "%s\n", info.Hint)
+			fmt.Fprintf(cmd.OutOrStdout(), "%s\n", startupTranslation.ErrorText(info.Hint, info.HintDiagnostic))
 		}
 		return nil
 	},
@@ -69,9 +69,9 @@ var pluginListCmd = &cobra.Command{
 		for _, p := range rep.Plugins {
 			state := ""
 			if p.Broken {
-				state = "  (broken)"
+				state = startupTranslation.Text("  (broken)")
 			}
-			fmt.Fprintf(cmd.OutOrStdout(), "%-10s %-16s %s%s\n", p.Kind, p.Name, orDashStr(p.Source), state)
+			fmt.Fprintf(cmd.OutOrStdout(), "%-10s %-16s %s%s\n", startupTranslation.Text(p.Kind), p.Name, orDashStr(p.Source), state)
 		}
 		return nil
 	},

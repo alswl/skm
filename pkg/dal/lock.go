@@ -4,10 +4,11 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
-	"fmt"
 	"os"
 	"path/filepath"
 	"time"
+
+	"github.com/alswl/skm/skm/pkg/common"
 )
 
 // Lock is a cross-process repository lock held for the duration of a write
@@ -64,13 +65,13 @@ func AcquireLockWait(ctx context.Context, root string, wait time.Duration) (*Loc
 			return &Lock{path: path, file: f}, nil
 		}
 		if !os.IsExist(err) {
-			return nil, fmt.Errorf("cannot create lock %s: %w", path, err)
+			return nil, common.Diagnosticf("dal.lock_create", "cannot create lock %s: %w", path, err)
 		}
 		if ctx != nil && ctx.Err() != nil {
-			return nil, fmt.Errorf("lock acquisition cancelled for %s: %w", path, ctx.Err())
+			return nil, common.Diagnosticf("dal.lock_cancel", "lock acquisition cancelled for %s: %w", path, ctx.Err())
 		}
 		if time.Now().After(deadline) {
-			return nil, fmt.Errorf("timed out waiting for repository lock %s", path)
+			return nil, common.Diagnosticf("dal.lock_timeout", "timed out waiting for repository lock %s", path)
 		}
 		time.Sleep(backoff)
 		if backoff < time.Second {

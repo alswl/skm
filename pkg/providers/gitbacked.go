@@ -147,7 +147,7 @@ func (g gitBackedProvider) resolveHost() string {
 func (g gitBackedProvider) Fetch(ctx context.Context, address string) (string, error) {
 	if g.id == "skills-sh" {
 		if sc, err := parseSkillsShShortcut(address); err != nil {
-			return "", &ProviderError{Code: CodeUnsupportedAddress, Message: err.Error()}
+			return "", classifiedError(CodeUnsupportedAddress, err)
 		} else if sc != nil {
 			locate := findSoleSkillDirectory
 			if sc.name != "" {
@@ -157,8 +157,7 @@ func (g gitBackedProvider) Fetch(ctx context.Context, address string) (string, e
 		}
 	}
 	if !strings.HasPrefix(address, g.scheme) {
-		return "", &ProviderError{Code: CodeUnsupportedAddress,
-			Message: fmt.Sprintf("%s: address %q does not use the %s scheme", g.id, address, g.scheme)}
+		return "", classifiedError(CodeUnsupportedAddress, diagnosticf("provider.scheme", "%s: address %q does not use the %s scheme", g.id, address, g.scheme))
 	}
 	repoPath, subdir := splitRepoSubpath(strings.TrimPrefix(address, g.scheme))
 	repoURL := fmt.Sprintf("https://%s/%s.git", g.resolveHost(), repoPath)
@@ -166,7 +165,7 @@ func (g gitBackedProvider) Fetch(ctx context.Context, address string) (string, e
 	if subdir == "" {
 		tmp, err := os.MkdirTemp("", "skm-"+g.id+"-*")
 		if err != nil {
-			return "", &ProviderError{Code: CodeFetchFailed, Message: fmt.Sprintf("%s: create temp dir: %s", g.id, err)}
+			return "", classifiedError(CodeFetchFailed, diagnosticf("provider.temp_plain", "%s: create temp dir: %s", g.id, err))
 		}
 		if err := g.clone(ctx, repoURL, tmp); err != nil {
 			_ = os.RemoveAll(tmp)
@@ -181,7 +180,7 @@ func (g gitBackedProvider) Fetch(ctx context.Context, address string) (string, e
 			return "", err
 		}
 		if fi, serr := os.Stat(src); serr != nil || !fi.IsDir() {
-			return "", fmt.Errorf("%s has no directory %q", repoPath, subdir)
+			return "", diagnosticf("provider.repo_subdir", "%s has no directory %q", repoPath, subdir)
 		}
 		return src, nil
 	})
@@ -198,12 +197,12 @@ func (g gitBackedProvider) Fetch(ctx context.Context, address string) (string, e
 func (g gitBackedProvider) cloneAndStage(ctx context.Context, repoURL, subdir string, locate func(work string) (string, error)) (string, error) {
 	tmp, err := os.MkdirTemp("", "skm-"+g.id+"-*")
 	if err != nil {
-		return "", &ProviderError{Code: CodeFetchFailed, Message: fmt.Sprintf("%s: create temp dir: %s", g.id, err)}
+		return "", classifiedError(CodeFetchFailed, diagnosticf("provider.temp_plain", "%s: create temp dir: %s", g.id, err))
 	}
 	work, err := os.MkdirTemp("", "skm-"+g.id+"-clone-*")
 	if err != nil {
 		_ = os.RemoveAll(tmp)
-		return "", &ProviderError{Code: CodeFetchFailed, Message: fmt.Sprintf("%s: create temp dir: %s", g.id, err)}
+		return "", classifiedError(CodeFetchFailed, diagnosticf("provider.temp_plain", "%s: create temp dir: %s", g.id, err))
 	}
 	defer func() { _ = os.RemoveAll(work) }()
 
@@ -225,13 +224,13 @@ func (g gitBackedProvider) cloneAndStage(ctx context.Context, repoURL, subdir st
 	src, err := locate(work)
 	if err != nil {
 		_ = os.RemoveAll(tmp)
-		return "", &ProviderError{Code: CodeFetchFailed, Message: fmt.Sprintf("%s: %s", g.id, err)}
+		return "", classifiedError(CodeFetchFailed, diagnosticf("provider.locate", "%s: %s", g.id, err))
 	}
 	if err := os.RemoveAll(tmp); err != nil {
-		return "", &ProviderError{Code: CodeFetchFailed, Message: fmt.Sprintf("%s: stage: %s", g.id, err)}
+		return "", classifiedError(CodeFetchFailed, diagnosticf("provider.stage", "%s: stage: %s", g.id, err))
 	}
 	if err := os.Rename(src, tmp); err != nil {
-		return "", &ProviderError{Code: CodeFetchFailed, Message: fmt.Sprintf("%s: stage: %s", g.id, err)}
+		return "", classifiedError(CodeFetchFailed, diagnosticf("provider.stage", "%s: stage: %s", g.id, err))
 	}
 	return tmp, nil
 }
@@ -240,8 +239,7 @@ func (g gitBackedProvider) cloneAndStage(ctx context.Context, repoURL, subdir st
 func (g gitBackedProvider) clone(ctx context.Context, url, dir string) error {
 	out, err := exec.CommandContext(ctx, "git", "clone", "--depth", "1", url, dir).CombinedOutput()
 	if err != nil {
-		return &ProviderError{Code: CodeFetchFailed,
-			Message: fmt.Sprintf("%s: git clone %s: %s: %s", g.id, url, strings.TrimSpace(string(out)), err)}
+		return classifiedError(CodeFetchFailed, diagnosticf("provider.clone_plain", "%s: git clone %s: %s: %s", g.id, url, strings.TrimSpace(string(out)), err))
 	}
 	return nil
 }

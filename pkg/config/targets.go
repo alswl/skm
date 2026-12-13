@@ -1,7 +1,6 @@
 package config
 
 import (
-	"fmt"
 	"os"
 	"path/filepath"
 
@@ -13,7 +12,8 @@ import (
 // reported individually rather than discarding the whole config
 // (002-open-provider-target FR-016, research R6).
 type InvalidTarget struct {
-	Reason string `json:"reason"`
+	Reason     string `json:"reason"`
+	Diagnostic error  `json:"-"`
 }
 
 // ValidateTarget reports why t is invalid (target-config.md), or "" when
@@ -21,31 +21,39 @@ type InvalidTarget struct {
 // accepts is a non-empty subset of {skill,command}, and every accepted kind
 // has a kind-compatible strategy.
 func ValidateTarget(t common.InstallTarget) string {
+	if err := TargetValidationError(t); err != nil {
+		return err.Error()
+	}
+	return ""
+}
+
+// TargetValidationError supplies the diagnostic for human renderers.
+func TargetValidationError(t common.InstallTarget) error {
 	if t.Name == "" {
-		return "name must be non-empty"
+		return common.Diagnosticf("target.name_required", "name must be non-empty")
 	}
 	if t.Path == "" {
-		return "path must be non-empty"
+		return common.Diagnosticf("target.path_required", "path must be non-empty")
 	}
 	if len(t.Accepts) == 0 {
-		return "accepts must be non-empty"
+		return common.Diagnosticf("target.accepts_required", "accepts must be non-empty")
 	}
 	if t.NameRule != "" && !common.KnownNameRule(t.NameRule) {
-		return fmt.Sprintf("unknown name_rule %q", t.NameRule)
+		return common.Diagnosticf("target.name_rule_unknown", "unknown name_rule %q", t.NameRule)
 	}
 	for _, k := range t.Accepts {
 		if k != common.KindSkill && k != common.KindCommand {
-			return fmt.Sprintf("accepts contains unknown kind %q", k)
+			return common.Diagnosticf("target.kind_unknown", "accepts contains unknown kind %q", k)
 		}
 		strategy, ok := t.Strategies[k]
 		if !ok {
-			return fmt.Sprintf("accepted kind %q has no declared strategy", k)
+			return common.Diagnosticf("target.strategy_missing", "accepted kind %q has no declared strategy", k)
 		}
 		if !strategy.CompatibleWith(k) {
-			return fmt.Sprintf("strategy %q is not compatible with kind %q", strategy, k)
+			return common.Diagnosticf("target.strategy_incompatible", "strategy %q is not compatible with kind %q", strategy, k)
 		}
 	}
-	return ""
+	return nil
 }
 
 // AddTarget validates t, rejects a duplicate name (including a built-in's
@@ -53,7 +61,7 @@ func ValidateTarget(t common.InstallTarget) string {
 // configDir's config.yaml.
 func AddTarget(configDir string, t common.InstallTarget) (common.InstallTarget, error) {
 	t = expandTarget(t)
-	if reason := ValidateTarget(t); reason != "" {
+	if reason := TargetValidationError(t); reason != nil {
 		return common.InstallTarget{}, common.Diagnosticf("target.add_invalid", "target add: %s", reason)
 	}
 	for _, d := range DefaultTargets() {
@@ -87,7 +95,7 @@ func UpdateTarget(configDir, name string, apply func(*common.InstallTarget)) (co
 		}
 		apply(&t)
 		t = expandTarget(t)
-		if reason := ValidateTarget(t); reason != "" {
+		if reason := TargetValidationError(t); reason != nil {
 			return common.InstallTarget{}, common.Diagnosticf("target.update_invalid", "target update: %s", reason)
 		}
 		targets[i] = t
@@ -102,7 +110,7 @@ func UpdateTarget(configDir, name string, apply func(*common.InstallTarget)) (co
 		}
 		apply(&d)
 		d = expandTarget(d)
-		if reason := ValidateTarget(d); reason != "" {
+		if reason := TargetValidationError(d); reason != nil {
 			return common.InstallTarget{}, common.Diagnosticf("target.update_invalid", "target update: %s", reason)
 		}
 		targets = append(targets, d)

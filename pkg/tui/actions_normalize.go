@@ -62,13 +62,13 @@ func (m *model) openNormalizeProviderPicker(name, ref string) {
 func (m *model) confirmNormalize(name, ref, provider string) {
 	preview, err := m.svc.Normalize(m.ctx, ref, provider, engines.LifecycleOptions{DryRun: true})
 	if err != nil {
-		m.setStatus("normalize: " + err.Error())
+		m.setStatus(m.translation.Format("normalize: %s", m.translation.Error(err)))
 		return
 	}
 	m.confirm = &pages.Confirm{
 		Prompt: m.translation.Format("Move %q to %s?", name, preview.Path),
 		OnYes: func() {
-			m.submitJob("normalize "+name, func(ctx context.Context) (any, error) {
+			m.submitJob(m.translation.Text("normalize ")+name, func(ctx context.Context) (any, error) {
 				res, err := m.svc.Normalize(ctx, ref, provider, engines.LifecycleOptions{})
 				if err != nil {
 					return nil, err

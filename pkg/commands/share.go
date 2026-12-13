@@ -20,7 +20,11 @@ func shareProgress(cmd *cobra.Command) services.ShareProgressFunc {
 		if total <= 1 {
 			return
 		}
-		fmt.Fprintf(cmd.ErrOrStderr(), "share: %d/%d %s\n", done, total, name)
+		format := "share: %d/%d %s\n"
+		if !flagJSON {
+			format = startupTranslation.Text(format)
+		}
+		fmt.Fprintf(cmd.ErrOrStderr(), format, done, total, name)
 	}
 }
 
@@ -40,8 +44,11 @@ var shareCreateCmd = &cobra.Command{
 		if flagJSON {
 			return printJSON(cmd, result)
 		}
-		for _, warning := range result.Warnings {
-			fmt.Fprintln(cmd.ErrOrStderr(), "share:", warning)
+		for i, warning := range result.Warnings {
+			if i < len(result.WarningDiagnostics) {
+				warning = startupTranslation.ErrorText(warning, result.WarningDiagnostics[i])
+			}
+			fmt.Fprintln(cmd.ErrOrStderr(), startupTranslation.Text("share:"), warning)
 		}
 		fmt.Fprintln(cmd.OutOrStdout(), result.Command)
 		return nil

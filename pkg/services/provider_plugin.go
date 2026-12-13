@@ -3,7 +3,6 @@ package services
 import (
 	"context"
 	"errors"
-	"fmt"
 	"time"
 
 	"github.com/alswl/skm/skm/pkg/common"
@@ -68,7 +67,8 @@ func NewPluginProvider(path string) (*PluginProvider, error) {
 	})
 	switch {
 	case errors.Is(err, plugins.ErrEmptyID):
-		return nil, &providers.ProviderError{Code: providers.CodeEmptyID, Message: fmt.Sprintf("plugin %s: returned an empty id", path)}
+		detail := common.Diagnosticf("plugin.empty_id", "plugin %s: returned an empty id", path)
+		return nil, &providers.ProviderError{Code: providers.CodeEmptyID, Message: detail.Error(), Diagnostic: detail}
 	case err != nil:
 		return nil, common.Diagnosticf("plugin.load", "plugin %s: %w", path, err)
 	}
@@ -124,10 +124,12 @@ func (p *PluginProvider) Fetch(ctx context.Context, address string) (string, err
 		return "", err
 	}
 	if resp.Error != nil {
-		return "", &providers.ProviderError{Code: resp.Error.Code, Message: fmt.Sprintf("plugin %s: %s", p.ID(), resp.Error.Message)}
+		detail := common.Diagnosticf("plugin.fetch_error", "plugin %s: %s", p.ID(), resp.Error.Message)
+		return "", &providers.ProviderError{Code: resp.Error.Code, Message: detail.Error(), Diagnostic: detail}
 	}
 	if resp.Path == "" {
-		return "", &providers.ProviderError{Code: providers.CodeFetchFailed, Message: fmt.Sprintf("plugin %s: fetch returned no path", p.ID())}
+		detail := common.Diagnosticf("plugin.fetch_no_path", "plugin %s: fetch returned no path", p.ID())
+		return "", &providers.ProviderError{Code: providers.CodeFetchFailed, Message: detail.Error(), Diagnostic: detail}
 	}
 	return resp.Path, nil
 }
@@ -137,7 +139,7 @@ func (p *PluginProvider) call(ctx context.Context, action, address string) (*plu
 	if err := p.Call(ctx, pluginRequest{Action: action, Address: address}, &resp); err != nil {
 		var ce *plugins.CallError
 		if errors.As(err, &ce) {
-			return nil, &providers.ProviderError{Code: ce.Code(), Message: ce.Message}
+			return nil, &providers.ProviderError{Code: ce.Code(), Message: ce.Message, Diagnostic: ce}
 		}
 		return nil, err
 	}

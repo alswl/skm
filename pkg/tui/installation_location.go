@@ -69,14 +69,14 @@ func (m *model) acceptLocationCoverage(msg locationCoverageMsg) {
 		return
 	}
 	item := location.item
-	title := "installation location · " + installationLocation(item)
-	prelude := fmt.Sprintf("%s · %s\n%s", item.Skill, item.Status, item.Path)
+	title := m.translation.Text("installation location · ") + m.installationLocation(item)
+	prelude := fmt.Sprintf("%s · %s\n%s", item.Skill, m.translation.Text(item.Status), item.Path)
 	if item.Error != "" {
-		prelude += "\n" + item.Error
+		prelude += "\n" + m.translation.ErrorText(item.Error, item.Diagnostic)
 	}
 	switch {
 	case msg.err != nil:
-		prelude += m.translation.Text("\nCoverage could not be fully verified: ") + strings.ReplaceAll(msg.err.Error(), "\n", " · ")
+		prelude += m.translation.Text("\nCoverage could not be fully verified: ") + strings.ReplaceAll(m.translation.Error(msg.err), "\n", " · ")
 	case len(msg.items) > 0:
 		prelude += m.translation.Format("\n%d covering declarations · selected link remains covered by a declaration", len(msg.items))
 	default:
@@ -107,7 +107,7 @@ func (m *model) acceptLocationCoverage(msg locationCoverageMsg) {
 		switch selected[0].Value {
 		case "view":
 			m.acceptLocationCoverage(msg)
-			m.setStatus(installationLocation(item) + " · " + item.Status + " · " + item.Path)
+			m.setStatus(m.installationLocation(item) + " · " + m.translation.Text(item.Status) + " · " + item.Path)
 		case "capture":
 			m.previewLocationCapture(location)
 		case "unlink":
@@ -188,7 +188,7 @@ func (m *model) previewLocationDeclaration(coverage locationCoverageMsg, declara
 			if err != nil {
 				return result
 			}
-			keep := "none (drop this declaration)"
+			keep := m.translation.Text("none (drop this declaration)")
 			if len(plan.Remaining) > 0 {
 				keep = strings.Join(plan.Remaining, ", ")
 			}
@@ -199,8 +199,8 @@ func (m *model) previewLocationDeclaration(coverage locationCoverageMsg, declara
 			}
 			result.prompt += m.translation.Format("\n%d other declarations cover this slot.", len(coverage))
 			if plan.CoverageGap != "" {
-				coverage = append(coverage, plan.CoverageGap)
-				result.prompt += " Some sources could not be verified."
+				coverage = append(coverage, m.translation.ErrorText(plan.CoverageGap, plan.CoverageDiagnostic))
+				result.prompt += m.translation.Text(" Some sources could not be verified.")
 			}
 			result.diff = strings.Join(coverage, "\n")
 			result.success = "declaration changed; links retained"
@@ -211,7 +211,7 @@ func (m *model) previewLocationDeclaration(coverage locationCoverageMsg, declara
 			if err != nil {
 				return result
 			}
-			result.prompt = "Drop " + installationDeclarationLabel(declaration) + "? Links stay in place."
+			result.prompt = m.translation.Format("Drop %s? Links stay in place.", installationDeclarationLabel(declaration))
 			result.success = "declaration dropped; links retained"
 			result.apply = func(ctx context.Context) error { return svc.ApplyMachineDrop(ctx, *plan) }
 		}

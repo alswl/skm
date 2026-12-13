@@ -2,7 +2,6 @@ package providers
 
 import (
 	"context"
-	"fmt"
 )
 
 // Provider is an acquisition adapter (data-model.md). Built-ins are Local,
@@ -41,14 +40,14 @@ func NewRegistry() *Registry { return &Registry{} }
 // enforcing non-empty id/label (FR-035).
 func (r *Registry) Register(p Provider) error {
 	if p.ID() == "" {
-		return fmt.Errorf("provider: id must be non-empty")
+		return diagnosticf("provider.id_empty", "provider: id must be non-empty")
 	}
 	if p.Label() == "" {
-		return fmt.Errorf("provider %q: label must be non-empty", p.ID())
+		return diagnosticf("provider.label_empty", "provider %q: label must be non-empty", p.ID())
 	}
 	for _, existing := range r.order {
 		if existing.ID() == p.ID() {
-			return fmt.Errorf("provider id %q already registered; duplicate rejected", p.ID())
+			return diagnosticf("provider.id_duplicate", "provider id %q already registered; duplicate rejected", p.ID())
 		}
 	}
 	r.order = append(r.order, p)

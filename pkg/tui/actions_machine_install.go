@@ -374,7 +374,7 @@ func (m *model) acceptMachineInstallDone(msg machineInstallDoneMsg) tea.Cmd {
 	cmd := m.startMachineScan()
 	if partial && retry != nil {
 		m.machine.retryPreview = retry
-		m.machine.result += "\nPress v to preview the remaining work again"
+		m.machine.result += m.translation.Text("\nPress v to preview the remaining work again")
 	}
 	m.machinePending = m.scanCmd(scanAfterJob)
 	return cmd

@@ -3,9 +3,10 @@
 package dal
 
 import (
-	"fmt"
 	"strconv"
 	"strings"
+
+	"github.com/alswl/skm/skm/pkg/common"
 
 	"golang.org/x/sys/unix"
 )
@@ -15,11 +16,11 @@ import (
 func machineCheckExclusiveRename(fd int) error {
 	var fs unix.Statfs_t
 	if err := unix.Fstatfs(fd, &fs); err != nil {
-		return fmt.Errorf("inspect filesystem for exclusive rename: %w", err)
+		return common.Diagnosticf("dal.rename_fs", "inspect filesystem for exclusive rename: %w", err)
 	}
 	var system unix.Utsname
 	if err := unix.Uname(&system); err != nil {
-		return fmt.Errorf("inspect kernel for exclusive rename: %w", err)
+		return common.Diagnosticf("dal.rename_kernel", "inspect kernel for exclusive rename: %w", err)
 	}
 	release := make([]byte, 0, len(system.Release))
 	for _, c := range system.Release {
@@ -29,7 +30,7 @@ func machineCheckExclusiveRename(fd int) error {
 		release = append(release, byte(c))
 	}
 	if !machineLinuxExclusiveRenameSupported(int64(fs.Type), string(release)) {
-		return fmt.Errorf("cannot establish exclusive rename support for filesystem %#x on kernel %s", fs.Type, release)
+		return common.Diagnosticf("dal.rename_unknown", "cannot establish exclusive rename support for filesystem %#x on kernel %s", fs.Type, release)
 	}
 	return nil
 }

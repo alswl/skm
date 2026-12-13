@@ -2,7 +2,6 @@ package providers
 
 import (
 	"context"
-	"fmt"
 	"net/url"
 	"os"
 	"os/exec"
@@ -180,7 +179,7 @@ func gitURLPath(s string) string {
 func (g gitHostProvider) Fetch(ctx context.Context, address string) (string, error) {
 	tmp, err := os.MkdirTemp("", "skm-"+g.id+"-*")
 	if err != nil {
-		return "", fmt.Errorf("%s: create temp dir: %w", g.id, err)
+		return "", diagnosticf("provider.temp", "%s: create temp dir: %w", g.id, err)
 	}
 	loc, hasLoc := g.webOrSubpathLocation(address)
 	if !hasLoc || loc.subdir == "" {
@@ -202,7 +201,7 @@ func (g gitHostProvider) Fetch(ctx context.Context, address string) (string, err
 	work, err := os.MkdirTemp("", "skm-"+g.id+"-clone-*")
 	if err != nil {
 		_ = os.RemoveAll(tmp)
-		return "", fmt.Errorf("%s: create temp dir: %w", g.id, err)
+		return "", diagnosticf("provider.temp", "%s: create temp dir: %w", g.id, err)
 	}
 	defer func() { _ = os.RemoveAll(work) }()
 
@@ -219,17 +218,17 @@ func (g gitHostProvider) Fetch(ctx context.Context, address string) (string, err
 	src, err := containedPath(work, loc.subdir)
 	if err != nil {
 		_ = os.RemoveAll(tmp)
-		return "", fmt.Errorf("%s: %w", g.id, err)
+		return "", diagnosticf("provider.context", "%s: %w", g.id, err)
 	}
 	if fi, serr := os.Stat(src); serr != nil || !fi.IsDir() {
 		_ = os.RemoveAll(tmp)
-		return "", fmt.Errorf("%s: %s has no directory %q at %s", g.id, loc.repoPath, loc.subdir, refOrDefault(loc.ref))
+		return "", diagnosticf("provider.repo_subdir_at", "%s: %s has no directory %q at %s", g.id, loc.repoPath, loc.subdir, refOrDefault(loc.ref))
 	}
 	if err := os.RemoveAll(tmp); err != nil {
-		return "", fmt.Errorf("%s: stage %q: %w", g.id, loc.subdir, err)
+		return "", diagnosticf("provider.stage_path", "%s: stage %q: %w", g.id, loc.subdir, err)
 	}
 	if err := os.Rename(src, tmp); err != nil {
-		return "", fmt.Errorf("%s: stage %q: %w", g.id, loc.subdir, err)
+		return "", diagnosticf("provider.stage_path", "%s: stage %q: %w", g.id, loc.subdir, err)
 	}
 	return tmp, nil
 }
@@ -249,10 +248,10 @@ func cloneSubdir(ctx context.Context, id, url, ref, subdir, dir string) error {
 	}
 	args = append(args, url, dir)
 	if out, err := exec.CommandContext(ctx, "git", args...).CombinedOutput(); err != nil {
-		return fmt.Errorf("%s: git clone %s: %s: %w", id, url, strings.TrimSpace(string(out)), err)
+		return diagnosticf("provider.clone", "%s: git clone %s: %s: %w", id, url, strings.TrimSpace(string(out)), err)
 	}
 	if out, err := exec.CommandContext(ctx, "git", "-C", dir, "sparse-checkout", "set", subdir).CombinedOutput(); err != nil {
-		return fmt.Errorf("%s: git sparse-checkout %s: %s: %w", id, subdir, strings.TrimSpace(string(out)), err)
+		return diagnosticf("provider.sparse_checkout", "%s: git sparse-checkout %s: %s: %w", id, subdir, strings.TrimSpace(string(out)), err)
 	}
 	return nil
 }
@@ -260,9 +259,9 @@ func cloneSubdir(ctx context.Context, id, url, ref, subdir, dir string) error {
 // refOrDefault names the ref an error message should mention: the explicit
 // ref a browse URL carried, or "the default branch" for owner/repo/subdir
 // shorthand, which names none.
-func refOrDefault(ref string) string {
+func refOrDefault(ref string) any {
 	if ref == "" {
-		return "the default branch"
+		return diagnosticf("provider.default_branch", "the default branch")
 	}
 	return ref
 }
@@ -276,7 +275,7 @@ func (g gitHostProvider) clone(ctx context.Context, url, ref, dir string) error 
 	args = append(args, url, dir)
 	out, err := exec.CommandContext(ctx, "git", args...).CombinedOutput()
 	if err != nil {
-		return fmt.Errorf("%s: git clone %s: %s: %w", g.id, url, strings.TrimSpace(string(out)), err)
+		return diagnosticf("provider.clone", "%s: git clone %s: %s: %w", g.id, url, strings.TrimSpace(string(out)), err)
 	}
 	return nil
 }
@@ -287,7 +286,7 @@ func (g gitHostProvider) clone(ctx context.Context, url, ref, dir string) error 
 func containedPath(base, rel string) (string, error) {
 	joined := filepath.Join(base, filepath.FromSlash(rel))
 	if joined != base && !strings.HasPrefix(joined, base+string(filepath.Separator)) {
-		return "", fmt.Errorf("path %q escapes the repository", rel)
+		return "", diagnosticf("provider.path_escape", "path %q escapes the repository", rel)
 	}
 	return joined, nil
 }
