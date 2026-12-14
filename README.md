@@ -13,10 +13,10 @@ Claude Code has `~/.claude/skills`. Codex has `~/.codex/skills`. Pi has its own.
 brings another directory, and your carefully written skills end up copy-pasted into all of them —
 drifting, duplicating, and quietly rotting.
 
-`skm` keeps **your own, local-first skill library** of skills and commands and installs them into
-every tool you use. Adopt skills you already have locally, or import from GitHub, GitLab, Skills.sh,
-and local files. Then batch-update them with one automated command, browse them in a TUI, or script
-them in CI. Git is optional for the library; use it when you want versioning or synchronization.
+`skm` keeps **your own, local-first library** of skills and commands. Install them into the tools
+you use, or choose which projects get which skills. Adopt skills you already have locally, or
+import from GitHub, GitLab, Skills.sh, and local files. Batch-update them with one command, browse
+them in a TUI, or script the workflow in CI. Use Git to version or sync the library when you need to.
 
 ![skm TUI demo: init, import from skills.sh and GitHub, discover and adopt an unmanaged skill, install, and inspect it](docs/assets/demo.gif)
 
@@ -77,8 +77,9 @@ cursor or window focus; arrow keys move it without shifting fully visible text.
   paths, or files — and discover and adopt skills already installed for Claude Code, Codex, and more.
 - 🔄 **Automated batch updates in one command.** `skm batch-update` (or `P` in the TUI) updates every
   eligible entry and keeps the result for each one, so there is no repetitive manual cleanup.
-- 🔁 **Write once, install everywhere.** `skm install code-review` puts it in every tool that accepts
-  skills. No more three copies drifting apart.
+- 🔁 **Use one skill across tools and projects.** Install skills into your configured tools with
+  `skm install`, or [install by project directory or tag](#manage-skills-across-directories) for Codex
+  and Claude Code. Keep the installation declarations with your library to restore them on another machine.
 - 🔍 **Always know where things stand.** The install columns and `skm status` tell you what's installed
   where, what's dangling, what drifted.
 - 🔌 **Built to extend.** Platforms and targets are configuration, not code: `skm target add` connects
@@ -109,12 +110,13 @@ built-ins, and both are pluggable with plain executables — no Go, no rebuildin
 
 ## 🏁 Quick start
 
-Install skm and refresh your shell's command lookup:
+Install skm on macOS or Linux (arm64 or amd64), then check the installed version.
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/alswl/skm/master/install.sh | sh
 export PATH="${SKM_INSTALL_DIR:-${XDG_BIN_HOME:-$HOME/.local/bin}}:$PATH"
 hash -r
+skm version
 ```
 
 skm installs to `~/.local/bin` by default (override with `SKM_INSTALL_DIR`).
@@ -154,6 +156,7 @@ the ones you want into the repo.
 | `F` | fork the selected skill (replace or discard it from `x`) |
 | `m` | import · `p` update · `P` update all · `a` archive · `d` delete |
 | `o` | discover unmanaged skills · `c` claim one into the repo |
+| `M` | browse registered project directories and tags |
 | `x` | all actions for the current entry |
 | `t` | targets · `J` task center · `?` full key map |
 
@@ -200,22 +203,32 @@ Directory IDs and tags travel with the library; local paths live in the skm conf
 directory and must be set again for another checkout or machine. Actual installations are
 scanned from disk, not saved as installation history.
 
+Run these commands from your SKM library. The example assumes the library already contains
+`code-review` and `~/src/api` and `~/src/web` are Git working trees.
+
 ```bash
 skm directory discover ~/src
 skm directory add "api=$HOME/src/api" "web=$HOME/src/web" --tag backend
 skm directory tag --directory web --add frontend
 skm directory list --tag backend
 
-# Review the selected skills, clients and directories before applying.
 skm plan --add code-review --target codex --target claude --tag backend --json > plan.json
+```
+
+Review the skills, clients and directories in `plan.json`. If the plan flags links outside Git
+ignore rules and you accept those links, regenerate it with `--allow-unignored` before applying.
+
+```bash
 skm apply --plan plan.json
 skm scan --directory api --json
 ```
 
-Directory targets are Codex (`.agents/skills`) and Claude Code (`.claude/skills`); use
-`--user` and configured target names for user-level installations. The preview flags
-unignored project links; add `--allow-unignored` when you explicitly accept them. Existing
-objects and tracked files remain protected.
+After a successful apply, the scan shows the Codex and Claude Code links for `code-review` in
+`api`. Commit `installations.yaml` with the skills library to carry those declarations to another
+machine.
+
+Directory targets are Codex (`.agents/skills`) and Claude Code (`.claude/skills`). For user-level
+installations, use `--user` and configured target names. Existing objects and tracked files remain protected.
 
 On a new machine, check out the library, use `skm directory path api ~/src/api` for
 each directory, then save and apply `skm plan --json`. To record an existing library
@@ -224,7 +237,7 @@ that plan. Dropping a declaration with `--drop` leaves its link in place; use a 
 `--unlink PATH --target codex --directory api` plan to remove a selected, uncovered link.
 In the TUI, press `M` from the skill list to open Directories. Press `i` on a skill to select a user target, directory, or tag. In Directories, `i` brings the current directory or tag filter into the batch plan. Press `l` in skill detail to manage existing installations.
 
-User-level Skill installations write declarations by default. Set `user_skill_install_local_only: true` in `config.yaml` to default to a local-only install, or press `w` in the user-level preview to change just this plan.
+User-level skill installations from the TUI write declarations by default. Set `user_skill_install_local_only: true` in `config.yaml` to default to a local-only install, or press `w` in the user-level preview to change just this plan.
 
 See the [TUI wireflows](docs/tui-wireflows.md) for screens and step-by-step actions.
 
@@ -255,9 +268,30 @@ targets:                 # custom targets and built-in overrides
 | Repository root | `--root` | `SKM_ROOT` | Discovered upward from cwd when unset |
 | Extra plugin dirs | — | `SKM_PLUGINS_DIR` | OS path list (`:`-separated); replaces the file's list |
 | Config directory | `--config` | `XDG_CONFIG_HOME` | Holds `config.yaml`; defaults to `~/.config/skm` |
+| CLI and TUI language | — | `LC_ALL`, `LC_MESSAGES`, `LANG` | Follows the system locale by default. Set `language` in `config.yaml` to [choose English or Simplified Chinese](#interface-language). |
 
 `--config` is flag-only by design: the settings file lives *in* the config directory, so it cannot
 also choose it.
+
+### Interface language
+
+SKM chooses one language at startup for the CLI and TUI. It checks the first
+nonempty value among `LC_ALL`, `LC_MESSAGES`, and `LANG`. Simplified Chinese
+locales such as `zh_CN.UTF-8`, `zh_SG.UTF-8`, and `zh-Hans` select Simplified
+Chinese. Other locales use English.
+
+To persist an override, add `language: zh-CN` or `language: en` to
+`$XDG_CONFIG_HOME/skm/config.yaml` (normally `~/.config/skm/config.yaml`).
+If you use `--config DIR`, edit `DIR/config.yaml`. Delete the field, or set
+it to an empty string, to follow the system again. An unknown value also
+falls back to the system. The next CLI invocation or TUI restart picks up
+changes. An already-running TUI keeps its startup language.
+
+Missing translations fall back to English. Commands, flags, completion
+protocols, and machine reports use their existing interface. To add a
+translation, update the message catalog in `pkg/i18n`, preserve format
+arguments and diagnostic keys, and run `go test ./pkg/i18n` plus the CLI
+and TUI tests. Verify terminal layouts using display cells for both languages.
 
 ## 🔌 Plugins
 
@@ -310,23 +344,3 @@ make build && make test && make lint
 ## License
 
 MIT © Jingchao — see [LICENSE](LICENSE).
-
-### Interface language
-
-SKM chooses one language at startup for the CLI and TUI. It checks the first
-nonempty value among `LC_ALL`, `LC_MESSAGES`, and `LANG`. Simplified Chinese
-locales such as `zh_CN.UTF-8`, `zh_SG.UTF-8`, and `zh-Hans` select Simplified
-Chinese. Other locales use English.
-
-To persist an override, add `language: zh-CN` or `language: en` to
-`$XDG_CONFIG_HOME/skm/config.yaml` (normally `~/.config/skm/config.yaml`).
-If you use `--config DIR`, edit `DIR/config.yaml`. Delete the field, or set
-it to an empty string, to follow the system again. An unknown value also
-falls back to the system. The next CLI invocation or TUI restart picks up
-changes. An already-running TUI keeps its startup language.
-
-Missing translations fall back to English. Commands, flags, completion
-protocols, and machine reports use their existing interface. To add a
-translation, update the message catalog in `pkg/i18n`, preserve format
-arguments and diagnostic keys, and run `go test ./pkg/i18n` plus the CLI
-and TUI tests. Verify terminal layouts using display cells for both languages.

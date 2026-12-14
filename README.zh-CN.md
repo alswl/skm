@@ -13,9 +13,9 @@ Claude Code 有 `~/.claude/skills`，Codex 有 `~/.codex/skills`，Pi 又是自�
 AI 编程工具,就多一个技能目录，你精心写好的技能最后被复制粘贴进每一个目录——彼此不同步，重复堆积，
 悄悄腐烂。
 
-`skm` 用**你自己的、本地优先的技能库**统一管理技能（skills）和命令（commands），并把它们安装到
-你用的每一个工具里。已有本地技能可以直接收编；GitHub、GitLab、Skills.sh 和本地文件也都能导入。之后
-一键批量更新，或在 TUI 中浏览、在 CI 里脚本化。需要版本管理或同步时，再选择用 Git 管理技能库。
+`skm` 用**你自己的、本地优先的技能库**统一管理技能（skills）和命令（commands）。你可以把它们安装到常用工具，
+也可以为不同项目配置各自需要的技能。已有本地技能可以直接收编，也可以从 GitHub、GitLab、Skills.sh 和本地文件导入。
+用一条命令批量更新，在 TUI 中浏览，或在 CI 里自动执行。需要版本管理或同步时，可以用 Git 管理技能库。
 
 ![skm TUI 演示：初始化、从 skills.sh 和 GitHub 导入、发现并收编未托管的 skill、安装、查看详情](docs/assets/demo.gif)
 
@@ -68,8 +68,8 @@ fork 就是一份普通拷贝：`skills/<路径>/` 仍是上游，`skills-fork/<
   收编已安装在 Claude Code、Codex 等工具中的本地 skills。
 - 🔄 **一键自动化批量更新。** `skm batch-update`（TUI 中按 `P`）逐个更新所有可更新的条目，并保留每项
   结果，省去挨个处理的重复劳动。
-- 🔁 **写一次，处处安装。** `skm install code-review` 会装进所有接受该类型的工具，不用再维护三份
-  互相不同步的拷贝。
+- 🔁 **跨工具和项目复用技能。** 用 `skm install` 装到已配置的工具，也可以为 Codex 和 Claude Code
+  [按项目目录或标签安装](#管理多个目录的-skills)。安装声明随技能库保存，换机器后可以恢复。
 - 🔍 **随时知道现状。** 安装状态列和 `skm status` 会告诉你哪里已装、哪里失效、哪里和源头不一致了。
 - 🔌 **高度可扩展。** 平台和目标都是配置，不是代码：`skm target add` 可接入新的本地安装位置；provider
   与 target 插件还能对接自定义平台和安装方式，不用等版本发布。
@@ -98,12 +98,13 @@ provider 决定资产从哪里来，target 决定它们装到哪里。两者都�
 
 ## 🏁 快速上手
 
-安装 skm 并刷新当前 shell 的命令查找：
+在 macOS 或 Linux（arm64 或 amd64）上安装 skm，然后检查已安装的版本。
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/alswl/skm/master/install.sh | sh
 export PATH="${SKM_INSTALL_DIR:-${XDG_BIN_HOME:-$HOME/.local/bin}}:$PATH"
 hash -r
+skm version
 ```
 
 skm 默认安装到 `~/.local/bin`（可用 `SKM_INSTALL_DIR` 覆盖）。
@@ -142,6 +143,7 @@ skm
 | `F` | fork 选中的技能（替换或丢弃在 `x` 菜单里） |
 | `m` | 导入 · `p` 更新 · `P` 全部更新 · `a` 归档 · `d` 删除 |
 | `o` | 发现未受管理的技能 · `c` 收编进仓库 |
+| `M` | 浏览已登记的项目目录和标签 |
 | `x` | 当前条目的全部操作 |
 | `t` | 目标管理 · `J` 任务中心 · `?` 完整按键表 |
 
@@ -183,21 +185,30 @@ skm backup restore --force
 本机路径保存在 skm 配置目录，换机器或另一个 checkout 后需要重新设置。实际安装每次从磁盘扫描，
 不保存安装历史。
 
+在 SKM 技能库中运行以下命令。示例假定库里已有 `code-review`，并且 `~/src/api` 和 `~/src/web` 都是 Git 工作树。
+
 ```bash
 skm directory discover ~/src
 skm directory add "api=$HOME/src/api" "web=$HOME/src/web" --tag backend
 skm directory tag --directory web --add frontend
 skm directory list --tag backend
 
-# 检查技能、客户端和目标目录后再应用。
 skm plan --add code-review --target codex --target claude --tag backend --json > plan.json
+```
+
+检查 `plan.json` 中的技能、客户端和目标目录。如果计划提示链接未被 Git 忽略，且你接受创建这些链接，
+请给 `skm plan` 加上 `--allow-unignored` 重新生成计划，然后应用。
+
+```bash
 skm apply --plan plan.json
 skm scan --directory api --json
 ```
 
-目录级客户端支持 Codex（`.agents/skills`）和 Claude Code（`.claude/skills`）；用户级安装使用
-`--user` 和已配置的目标名。预览会提示未被 Git 忽略的项目链接；明确接受后可加 `--allow-unignored`。
-已有占位和 Git 跟踪文件会受到保护。
+应用成功后，扫描结果会显示 `api` 中 `code-review` 对应的 Codex 和 Claude Code 链接。
+将 `installations.yaml` 随技能库一起提交，就可以在另一台机器上恢复这些安装。
+
+目录级安装支持 Codex（`.agents/skills`）和 Claude Code（`.claude/skills`）。用户级安装使用
+`--user` 和已配置的目标名。已有占位和 Git 跟踪文件会受到保护。
 
 换机器后检出技能库，逐个执行 `skm directory path api ~/src/api` 设置本机路径，再保存并
 应用 `skm plan --json` 的结果。已有库链接可用 `skm plan --capture PATH --target
@@ -206,7 +217,7 @@ codex --directory api --json` 生成收录计划。使用 `--drop` 撤回声明�
 
 TUI 技能列表按 `M` 打开目录页。选中技能后按 `i`，可选用户级客户端、目录或标签。目录页按 `i` 会带入当前目录或标签筛选，再选择技能。技能详情按 `l` 管理已有安装。
 
-用户级 Skill 安装默认写入声明。在本机 `config.yaml` 中设置 `user_skill_install_local_only: true`，可默认只安装到本机。也可以在用户级预览按 `w` 切换本次是否写入声明。
+从 TUI 安装用户级 Skill 时，默认写入声明。在本机 `config.yaml` 中设置 `user_skill_install_local_only: true`，可默认只安装到本机。也可以在用户级预览按 `w` 切换本次是否写入声明。
 
 [查看 TUI 页面和逐步操作](docs/tui-wireflows.md)。
 
@@ -236,8 +247,26 @@ targets:                 # 自定义 target，以及对内置 target 的覆盖
 | 仓库根目录 | `--root` | `SKM_ROOT` | 未设置时从当前目录向上查找 |
 | 额外插件目录 | —— | `SKM_PLUGINS_DIR` | 系统路径列表（`:` 分隔）；会替换配置文件里的列表 |
 | 配置目录 | `--config` | `XDG_CONFIG_HOME` | 存放 `config.yaml`；默认 `~/.config/skm` |
+| CLI 和 TUI 界面语言 | —— | `LC_ALL`、`LC_MESSAGES`、`LANG` | 默认跟随系统。在 `config.yaml` 中设置 `language` 可[选择简体中文或英语](#界面语言)。 |
 
 `--config` 刻意只做命令行参数：配置文件就在配置目录*里面*，因此它无法反过来决定这个目录。
+
+### 界面语言
+
+SKM 在启动时为 CLI 和 TUI 选择一种语言。它按顺序使用
+`LC_ALL`、`LC_MESSAGES`、`LANG` 中首个非空值。
+`zh_CN.UTF-8`、`zh_SG.UTF-8`、`zh-Hans` 等简体中文环境使用简体中文，
+其他语言环境使用英语。
+
+在 `$XDG_CONFIG_HOME/skm/config.yaml`（通常为 `~/.config/skm/config.yaml`）
+中加入 `language: zh-CN` 或 `language: en`，即可持久指定界面语言。
+若使用 `--config DIR`，请编辑 `DIR/config.yaml`。删除该字段或将其设为空字符串
+可恢复跟随系统。无法识别的值也会跟随系统。更改在下次调用 CLI 或重新进入
+TUI 时生效，已经运行的 TUI 会保留启动时的语言。
+
+缺少译文时使用英语。命令、参数、补全协议和机器报告沿用现有接口。
+新增翻译时，在 `pkg/i18n` 更新消息目录并保留格式参数和诊断键，
+运行 `go test ./pkg/i18n` 及 CLI/TUI 测试，按显示单元格检查双语终端布局。
 
 ## 🔌 插件
 
@@ -288,20 +317,3 @@ make build && make test && make lint
 ## License
 
 MIT © Jingchao —— 详见 [LICENSE](LICENSE)。
-
-### 界面语言
-
-SKM 在启动时为 CLI 和 TUI 选择一种语言。它按顺序使用
-`LC_ALL`、`LC_MESSAGES`、`LANG` 中首个非空值。
-`zh_CN.UTF-8`、`zh_SG.UTF-8`、`zh-Hans` 等简体中文环境使用简体中文，
-其他语言环境使用英语。
-
-在 `$XDG_CONFIG_HOME/skm/config.yaml`（通常为 `~/.config/skm/config.yaml`）
-中加入 `language: zh-CN` 或 `language: en`，即可持久指定界面语言。
-若使用 `--config DIR`，请编辑 `DIR/config.yaml`。删除该字段或将其设为空字符串
-可恢复跟随系统。无法识别的值也会跟随系统。更改在下次调用 CLI 或重新进入
-TUI 时生效，已经运行的 TUI 会保留启动时的语言。
-
-缺少译文时使用英语。命令、参数、补全协议和机器报告沿用现有接口。
-新增翻译时，在 `pkg/i18n` 更新消息目录并保留格式参数和诊断键，
-运行 `go test ./pkg/i18n` 及 CLI/TUI 测试，按显示单元格检查双语终端布局。
