@@ -1,3 +1,16 @@
+## [0.8.0] - 2026-12-14
+
+### 🚀 Features
+
+- **Directory-level skill management.** Register and tag project directories with `skm directory`, inspect installed skills with `skm scan`, and preview and apply changes with `skm plan` and `skm apply`. Manage Codex and Claude Code installations across directories and restore them on another machine by checking out the skills library and mapping its directory IDs to local paths. Desired installations are stored in the library's `installations.yaml`.
+- **Simplified Chinese CLI and TUI.** SKM follows the system locale at startup. Set `language: zh-CN` or `language: en` in `config.yaml` to choose a language explicitly. Commands, flags, the completion protocol, and machine-readable reports keep their existing interfaces.
+- **TUI installation management.** Browse directories and tags, preview batch installs, and manage current installations from skill details. User-level skill installs from the TUI write declarations by default. Set `user_skill_install_local_only: true` for local-only installs by default, or toggle the behavior with `w` in the preview.
+
+### 🐛 Bug Fixes
+
+- Keep the selected directory as the default install scope and show directory declarations alongside existing links in the TUI.
+- Cancel stale install previews, keep in-progress installs associated with their source row, and preserve import results and selection when catalog scans finish out of order.
+
 ## [0.7.1] - 2026-10-18
 
 ### 🚀 Features
